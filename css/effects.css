@@ -1,0 +1,90 @@
+/* アニメーションと演出 */
+@keyframes breath { 50% { transform: scaleY(1.0045); } }
+@keyframes wave { to { transform: translateX(-48px); } }
+@keyframes bob { 50% { transform: translateY(-9px) scale(1.06); } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(26px); } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(70px); } }
+@keyframes panelIn { from { opacity: 0; transform: scale(.92); } }
+@keyframes chosen { 30% { transform: scale(1.06); filter: brightness(1.2) drop-shadow(0 0 22px #ff8fc6); } 100% { transform: scale(1.03); opacity: 0; } }
+@keyframes santaIn { from { opacity: 0; transform: translateX(80px); } }
+@keyframes float { 50% { transform: translateY(-9px); } }
+@keyframes logoIn { from { opacity: 0; transform: scale(.82); } }
+@keyframes aura { 0%, 100% { opacity: .25; } 50% { opacity: .7; } }
+@keyframes stillIn { from { transform: scale(1.055); } }
+
+/* ---- 場面転換の帯 ---- */
+#banner { inset: auto 0 auto 0; top: 430px; height: 190px; opacity: 0; }
+#banner.go { animation: banner 1.5s ease both; }
+#banner i, #banner b, #banner span { position: absolute; left: 0; right: 0; text-align: center; }
+#banner i { top: 36px; font: italic 700 32px Georgia, serif; color: #ef5fa3; letter-spacing: .2em; }
+#banner b { top: 74px; font-size: 54px; line-height: 66px; letter-spacing: .16em; color: #2e6796; text-shadow: 0 2px 0 #fff, 0 0 12px #fff; }
+#banner span { top: 82px; left: 1420px; right: auto; font: 700 48px Georgia, serif; color: #ef5fa3; }
+@keyframes banner { 0% { opacity: 0; transform: translateX(-160px) scaleY(.2); } 18%, 76% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(160px) scaleY(.4); } }
+
+/* ---- 好感度 ---- */
+#verdict svg { position: absolute; left: 410px; top: 560px; width: 1100px; height: 220px; overflow: visible; }
+#verdict text { text-anchor: middle; font: italic 900 92px Georgia, serif; letter-spacing: .04em; stroke-linejoin: round; }
+#verdict .o { stroke: #ff62ad; stroke-width: 22; fill: none; } #verdict .w { stroke: #fff; stroke-width: 12; fill: none; } #verdict .i { fill: url(#gPink); }
+#verdict { opacity: 0; }
+#verdict.go { animation: verdict 1.5s ease both; }
+#verdict.down .o { stroke: #54668c; } #verdict.down .i { fill: #7d90b8; }
+#verdict.down { animation-name: verdictDown; }
+#verdict.down text { font-size: 72px; }
+#verdict.perfect { animation: verdictBest 2.5s ease both; }
+#verdict.perfect svg { filter: drop-shadow(0 0 20px #ff5cb4) drop-shadow(0 0 34px #58d8ff); }
+#verdict.perfect text { font-size: 164px; } #verdict.perfect .o { stroke-width: 32; } #verdict.perfect .w { stroke-width: 17; }
+@keyframes verdict { 0% { opacity: 0; transform: translateY(40px); } 20%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-26px); } }
+@keyframes verdictDown { 0% { opacity: 0; transform: translateY(-20px); } 20%, 65% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(50px); } }
+@keyframes verdictBest { 0% { opacity: 0; transform: scale(2.1); } 9% { opacity: 1; transform: scale(.93); } 14% { transform: scale(1.05); } 19%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-46px) scale(1.04); } }
+#verdict { transform-origin: 50% 62%; }
+
+#burst i { position: absolute; opacity: 0; }
+#burst .rays { z-index: 3;  left: -240px; top: -770px; width: 2400px; height: 2400px; background: repeating-conic-gradient(#ffb6de 0 7deg, transparent 7deg 15deg, #a9ecff 15deg 22deg, transparent 22deg 30deg); -webkit-mask: radial-gradient(circle, #000 12%, transparent 62%); }
+#burst .glow { inset: 0; z-index: 6; }
+#burst .frame { inset: 0; z-index: 6; }
+#burst.perfect .rays { animation: rays 2.4s ease-out both; }
+#burst.perfect .glow { background: radial-gradient(circle at 50% 40%, #fff, #ffd3ec 34%, #b7edff 72%, #ffc3e4); animation: flash .75s ease-out both; }
+#burst.perfect .frame { box-shadow: inset 0 0 60px 14px #ff63b8, inset 0 0 150px 34px #57d6ff; animation: neon 2.5s ease both; }
+#burst.up .glow { background: radial-gradient(circle at 50% 46%, #ffd9ec, transparent 62%); animation: softGlow 1.1s ease-out both; }
+#burst.down .glow { background: radial-gradient(circle at 50% 40%, transparent 24%, #1f2c56 100%); animation: softGlow 1.25s ease-out both; }
+@keyframes rays { 0% { opacity: 0; transform: scale(.4); } 14% { opacity: .8; } 60% { opacity: .5; } 100% { opacity: 0; transform: rotate(38deg) scale(1.05); } }
+@keyframes flash { 0% { opacity: .92; } 100% { opacity: 0; } }
+@keyframes neon { 0% { opacity: 0; } 10% { opacity: 1; } 26% { opacity: .5; } 42% { opacity: 1; } 60% { opacity: .55; } 76% { opacity: .9; } 100% { opacity: 0; } }
+@keyframes softGlow { 25% { opacity: .62; } 100% { opacity: 0; } }
+
+#lovePlate.beatUp svg { animation: beat .7s ease 1; } #lovePlate.beatBest svg { animation: beat .48s ease 4; } #lovePlate.beatDown svg { animation: sink .8s ease 1; }
+#lovePlate.special svg { animation: beat 1.5s ease infinite; }
+@keyframes beat { 30% { transform: scale(1.2); } 60% { transform: scale(.96); } }
+@keyframes sink { 30% { transform: translateY(12px) scale(.86); filter: grayscale(.8); } }
+
+/* ---- エンディング ---- */
+#end.ink #inkImg { opacity: 1; animation: ink var(--ink) cubic-bezier(.16, 1, .3, 1) both; }
+#end.text #endLabel { opacity: 1; animation: fadeUp .8s ease-out both; }
+#end.text #endTitle { opacity: 1; animation: fadeUp .9s ease-out .35s both; }
+#end.text #endText { opacity: 1; animation: fadeUp .9s ease-out .7s both; }
+@keyframes ink { from { opacity: 0; transform: scale(.2); } 70% { opacity: 1; } }
+
+#end[data-kind=TRUE] { background: radial-gradient(ellipse at 50% 40%, #fffdfd, #ffeaf4 48%, #ffc5e0 82%, #f79fca); }
+[data-kind=TRUE] #endLabel { font: italic 900 128px/1.15 Georgia, serif; color: #fff; -webkit-text-stroke: 15px #f0589f; paint-order: stroke fill; letter-spacing: .06em; filter: drop-shadow(0 0 16px #ff9fd0); }
+[data-kind=TRUE] #endTitle { color: #c4407f; letter-spacing: .14em; text-shadow: 0 3px 0 #fff, 0 0 22px #fff; font-family: 'UD Digi Kyokasho NP', 'BIZ UDPGothic', sans-serif; }
+[data-kind=TRUE] #endText { color: #a5487b; }
+
+#end[data-kind=GOOD] { background: radial-gradient(ellipse at 50% 45%, #d8f2ff 10%, #a9dcf5 60%, #74bfe4); }
+[data-kind=GOOD] #inkImg { filter: drop-shadow(0 3px 5px #4b97bd55); }
+[data-kind=GOOD] #endLabel { font: italic 900 120px/1.15 Georgia, serif; color: #fff; -webkit-text-stroke: 15px #2f93c9; paint-order: stroke fill; letter-spacing: .06em; }
+[data-kind=GOOD] #endTitle { color: #fff; -webkit-text-stroke: 13px #246f9c; paint-order: stroke fill; letter-spacing: .12em; }
+
+#end[data-kind=NORMAL] { background: radial-gradient(ellipse at 50% 45%, #b4bac1, #90979f 60%, #646b74); }
+[data-kind=NORMAL] #inkImg { filter: drop-shadow(0 2px 3px #3b414966); }
+[data-kind=NORMAL] #endLabel { font: 600 92px/1.15 'Yu Mincho', 'BIZ UDPMincho', serif; letter-spacing: .34em; margin-right: -.34em; color: #2b2f36; -webkit-text-stroke: 9px #e8ebee; paint-order: stroke fill; }
+[data-kind=NORMAL] #endTitle { font: 600 96px/1.3 'Yu Mincho', 'BIZ UDPMincho', serif; letter-spacing: .22em; margin-right: -.22em; color: #1f2228; -webkit-text-stroke: 9px #e8ebee; paint-order: stroke fill; filter: url(#uneasy); }
+
+#end[data-kind=BAD] { background: #08080a; }
+[data-kind=BAD] #inkImg { opacity: 0; }
+[data-kind=BAD].ink #inkImg { animation-timing-function: cubic-bezier(.05, 1, .2, 1); }
+[data-kind=BAD].ink { animation: jolt .3s linear .16s; }
+@keyframes jolt { 20% { transform: translate(-16px, 9px); } 40% { transform: translate(13px, -11px); } 60% { transform: translate(-7px, -5px); } 80% { transform: translate(5px, 4px); } }
+[data-kind=BAD] #endLabel { font: 700 122px/1.15 SoukouMincho, 'Yu Mincho', serif; letter-spacing: .16em; color: #fff; -webkit-text-stroke: 20px #08080a; paint-order: stroke fill; filter: url(#horror) drop-shadow(0 0 5px #08080a) drop-shadow(0 0 9px #08080a) drop-shadow(0 0 14px #08080a); }
+[data-kind=BAD] #endTitle { font: 700 108px/1.3 SoukouMincho, 'Yu Mincho', serif; letter-spacing: .06em; color: #fff; -webkit-text-stroke: 20px #08080a; paint-order: stroke fill; filter: url(#horror) drop-shadow(0 0 5px #08080a) drop-shadow(0 0 9px #08080a) drop-shadow(0 0 14px #08080a); }
+#end[data-kind=BAD].text #endLabel, #end[data-kind=BAD].text #endTitle { animation-name: fadeIn; animation-duration: .12s; }

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="description" content="天海やさかと過ごすクリスマスデート。ブラウザで遊べる恋愛シミュレーションゲーム。">
+<meta property="og:title" content="ぽにぽにやさかメモリアル♡">
+<meta property="og:description" content="天海やさかと過ごすクリスマスデート。ブラウザですぐ遊べます。">
+<title>ぽにぽにやさかメモリアル♡</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cpath fill='%23ff6db3' d='M0 38C-9 28-42 10-42-15-42-40-12-43 0-21 12-43 42-40 42-15 42 10 9 28 0 38Z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/effects.css">
+<link rel="stylesheet" href="css/web.css">
+</head>
+<body>
+<!-- UI全体で共有するグラデーション・飾り -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".42" stop-color="#dcf3ff" stop-opacity=".9"/><stop offset=".72" stop-color="#eeeaff" stop-opacity=".9"/><stop offset="1" stop-color="#ffdff0" stop-opacity=".94"/></linearGradient>
+    <linearGradient id="gNight" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f63" stop-opacity=".86"/><stop offset=".6" stop-color="#3b2f68" stop-opacity=".82"/><stop offset="1" stop-color="#6a3a70" stop-opacity=".84"/></linearGradient>
+    <linearGradient id="gRim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fd6f7"/><stop offset=".3" stop-color="#ffffff"/><stop offset=".52" stop-color="#ff9bcd"/><stop offset=".75" stop-color="#ffffff"/><stop offset="1" stop-color="#6fc9f2"/></linearGradient>
+    <linearGradient id="gPink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd3e8"/><stop offset=".48" stop-color="#ff86bd"/><stop offset=".52" stop-color="#f8609f"/><stop offset="1" stop-color="#ff9fcb"/></linearGradient>
+    <linearGradient id="gBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4f3ff"/><stop offset=".48" stop-color="#74c6ee"/><stop offset=".52" stop-color="#48a7dc"/><stop offset="1" stop-color="#8fdcf6"/></linearGradient>
+    <linearGradient id="gChoice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".98"/><stop offset=".5" stop-color="#e4f5ff" stop-opacity=".95"/><stop offset=".52" stop-color="#d0ecfd" stop-opacity=".95"/><stop offset="1" stop-color="#f3f0ff" stop-opacity=".97"/></linearGradient>
+    <linearGradient id="gChoiceOn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#ffdcee"/><stop offset=".52" stop-color="#ffc3e0"/><stop offset="1" stop-color="#fff0f8"/></linearGradient>
+    <linearGradient id="gGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity=".05"/></linearGradient>
+    <radialGradient id="gGem" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#ffc1df"/><stop offset=".7" stop-color="#ff5fa8"/><stop offset="1" stop-color="#d83585"/></radialGradient>
+    <radialGradient id="gGemBlue" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#c4f0ff"/><stop offset=".7" stop-color="#4bb9ea"/><stop offset="1" stop-color="#2a86c4"/></radialGradient>
+    <path id="heart" d="M0 38C-9 28-42 10-42-15-42-40-12-43 0-21 12-43 42-40 42-15 42 10 9 28 0 38Z"/>
+    <symbol id="gem" viewBox="-50 -50 100 100"><use href="#heart" fill="url(#gGem)" stroke="#fff" stroke-width="7"/><ellipse cx="-19" cy="-19" rx="10" ry="6" fill="#fff" opacity=".9" transform="rotate(-38 -19 -19)"/></symbol>
+    <symbol id="gemBlue" viewBox="-50 -50 100 100"><use href="#heart" fill="url(#gGemBlue)" stroke="#fff" stroke-width="7"/><ellipse cx="-19" cy="-19" rx="10" ry="6" fill="#fff" opacity=".9" transform="rotate(-38 -19 -19)"/></symbol>
+    <!-- 角飾り（左上基準の蔓草） -->
+    <symbol id="curl" viewBox="0 0 150 90"><g fill="none" stroke="url(#gRim)" stroke-width="4" stroke-linecap="round"><path d="M8 62C6 26 34 8 66 12c22 3 28 24 13 31-11 5-21-6-13-14"/><path d="M40 16C66-2 106 2 140 9"/><path d="M12 46C2 60 4 74 8 86"/><path d="M92 6c5 13 19 16 27 8"/></g><g fill="#ff8dc4"><circle cx="140" cy="9" r="4.5"/><circle cx="8" cy="86" r="4.5"/></g><circle cx="119" cy="14" r="3.5" fill="#7fd6f7"/></symbol>
+    <pattern id="lace" width="34" height="20" patternUnits="userSpaceOnUse"><path d="M0 0H34A17 17 0 0 1 0 0Z" fill="#fff" opacity=".85"/><circle cx="17" cy="7" r="3.2" fill="#ffaad2"/></pattern>
+    <!-- BAD END：かすれと歪み -->
+    <filter id="horror" x="-10%" y="-30%" width="120%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".018 .09" numOctaves="3" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="17" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".05 .5" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -9 6.5" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>
+    <filter id="uneasy" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".012 .03" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="6"/></filter>
+  </defs>
+</svg>
+
+<main id="stage">
+  <div id="bg"></div>
+  <div id="night"></div>
+  <div id="dark"></div>
+  <canvas id="air" width="1920" height="1080"></canvas>
+  <div id="chara"><div id="breath"></div></div>
+  <div id="vignette"></div>
+  <div id="burst"><i class="rays"></i><i class="glow"></i><i class="frame"></i></div>
+
+  <div id="hud" hidden>
+    <div id="placePlate"></div>
+    <div id="lovePlate"></div>
+  </div>
+  <div id="still" hidden><img id="stillImg" alt=""><span id="unlockBadge" hidden>SPECIAL CG UNLOCKED</span></div>
+  <div id="banner"></div>
+  <div id="verdict"></div>
+  <div id="choices" hidden></div>
+  <div id="window" hidden>
+    <div id="windowArt"></div>
+    <div id="namePlate"></div>
+    <div id="text"></div>
+    <div id="nextMark"><svg viewBox="-50 -50 100 100"><use href="#gem" x="-50" y="-50" width="100" height="100"/></svg></div>
+  </div>
+  <nav id="tools" hidden></nav>
+
+  <section id="title" hidden>
+    <img id="santa" src="assets/title/santa_yasaka.webp" alt="">
+    <div id="logo"><img class="aura" src="assets/title/logo.webp" alt=""><img src="assets/title/logo.webp" alt="ぽにぽにやさかメモリアル♡"></div>
+    <div id="menu"></div>
+  </section>
+
+  <section id="end" hidden>
+    <div id="inkBox"><img id="inkImg" alt=""></div>
+    <div id="endBody"><p id="endLabel"></p><h1 id="endTitle"></h1><p id="endText"></p><div id="endMenu"></div></div>
+  </section>
+
+  <canvas id="fx" width="1920" height="1080"></canvas>
+  <div id="curtain"></div>
+
+  <div id="modal" hidden></div>
+  <div id="loading"><img id="startLogo" src="assets/title/logo.webp" alt="ぽにぽにやさかメモリアル♡"><div class="bar"><i></i></div><span class="state">Now Loading…</span><div class="go"><b>タップしてスタート</b><small>♪ 音が出ます</small></div></div>
+</main>
+<div id="rotate"><svg viewBox="-50 -50 100 100"><rect x="-22" y="-40" width="44" height="80" rx="8" fill="#fff" stroke="#ff86bd" stroke-width="6"/><use href="#gem" x="-14" y="-14" width="28" height="28"/></svg><p>スマホを横向きにすると<br>大きな画面で遊べます</p><button type="button">このまま遊ぶ</button></div>
+
+<script src="data/config.js"></script>
+<script src="data/scenario.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
