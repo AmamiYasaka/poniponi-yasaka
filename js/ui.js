@@ -2,18 +2,27 @@
 window.UI = (() => {
   const C = window.CONFIG;
   const $ = id => document.getElementById(id);
-  const show = (id, on = true) => { $(id).hidden = !on; };
+  const show = (id, on = true) => { $(id).hidden = !on; if (on) stir(); };
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------- 画面サイズ：1920×1080 を保ったまま拡大縮小 ---------- */
   const root = document.documentElement;
-  root.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
+  root.classList.toggle('touch', QUALITY.touch);
   root.classList.toggle('no-full', !document.fullscreenEnabled);
   document.querySelector('#rotate button').addEventListener('click', () => document.getElementById('rotate').classList.add('skip'));
   function fit() {
-    const k = Math.min(innerWidth / 1920, innerHeight / 1080);
-    $('stage').style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`;
+    const k = Math.min(innerWidth / 1920, innerHeight / 1080), x = (innerWidth - 1920 * k) / 2, y = (innerHeight - 1080 * k) / 2, s = $('stage').style;
+    if (QUALITY.layoutZoom) { s.zoom = k; s.left = x / k + 'px'; s.top = y / k + 'px'; if (QUALITY.safari) warp(k); }
+    else s.transform = `translate(${x}px,${y}px) scale(${k})`;
+  }
+  /* Safari ではエンディング文字の歪み（SVGフィルター）に縮小率が反映されないため、同じ見え方になるよう合わせる */
+  function warp(k) {
+    document.querySelectorAll('#horror > *, #uneasy > *').forEach(e => {
+      const a = e.hasAttribute('baseFrequency') ? 'baseFrequency' : e.hasAttribute('scale') ? 'scale' : null; if (!a) return;
+      e._base ??= e.getAttribute(a);
+      e.setAttribute(a, e._base.trim().split(/\s+/).map(v => +(a === 'scale' ? v * k : v / k).toFixed(4)).join(' '));
+    });
   }
   addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300)); fit();
 
@@ -54,17 +63,65 @@ window.UI = (() => {
     return b;
   }
 
-  /* ---------- 背景・立ち絵（すべて常駐させ、切り替え時のちらつきを防ぐ） ---------- */
-  const bgs = {}, faces = [];
-  let bgKey = null, faceNo = 0, bgTimer = 0;
+  /* ---------- 待機中の動き（呼吸・浮遊・波・送りマーク）を1つの処理にまとめる ---------- */
+  const bezier = (x1, y1, x2, y2) => x => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let lo = 0, hi = 1, s = x; const f = (a, b, v) => 3 * a * v * (1 - v) ** 2 + 3 * b * v * v * (1 - v) + v ** 3;
+    for (let i = 0; i < 16; i++) { if (f(x1, x2, s) < x) lo = s; else hi = s; s = (lo + hi) / 2; }
+    return f(y1, y2, s);
+  };
+  const soft = bezier(.42, 0, .58, 1), spring = bezier(.3, 1.3, .5, 1);
+  const swing = (t, period) => { const p = (t / period % 1) * 2; return soft(p < 1 ? p : 2 - p); };   // 0→1→0
+  const start = { santa: 0, mark: 0, breath: 0 };
+  const put = (e, v) => { if (e._t !== v) { e._t = v; e.style.transform = v; } };
+  function idle(dt, t) {
+    const calm = !QUALITY.now.idle; let busy = false;
+    if (!$('title').hidden) {
+      if (!start.santa) start.santa = t + 1.1;
+      if (!calm) { busy = true; put($('santaFloat'), `translateY(${(-9 * swing(Math.max(0, t - start.santa), 6)).toFixed(2)}px)`); }
+      $('logoAura').style.opacity = calm ? .5 : (.25 + .45 * swing(t - start.santa + 1.1, 3.6)).toFixed(3);
+    } else start.santa = 0;
+    if ($('chara').classList.contains('visible') && $('still').hidden && !calm) { busy = true; put($('breath'), `scaleY(${(1 + .0045 * swing(t, 5.2)).toFixed(5)})`); }
+    if (!$('window').hidden && $('nextMark').classList.contains('on')) {
+      busy = true; if (!start.mark) start.mark = t; const v = swing(t - start.mark, 1);
+      put($('nextMark'), `translateY(${(-9 * v).toFixed(2)}px) scale(${(1 + .06 * v).toFixed(4)})`);
+    } else start.mark = 0;
+    if (gauge && !$('hud').hidden && !$('lovePlate').hidden) { busy = true; drawGauge(dt); }
+    return busy;                                      // 動くものがなければ止まる
+  }
+  const stir = () => { if (!LOOP.has('idle')) LOOP.add('idle', idle); };
+  const mark = on => { $('nextMark').classList.toggle('on', on); if (on) stir(); };
+
+  /* ---------- 好感度ゲージの水面 ---------- */
+  const HEART = new Path2D('M0 38C-9 28-42 10-42-15-42-40-12-43 0-21 12-43 42-40 42-15 42 10 9 28 0 38Z');
+  const WAVE = new Path2D('M-90 0Q-78-6-66 0T-42 0-18 0 6 0 30 0 54 0 78 0 102 0V110H-90Z');
+  let gauge = null, pink = null, level = { from: 0, to: 0, t: 1 }, flow = 0;
+  function initGauge() {
+    const r = QUALITY.touch ? 1.25 : 2, c = $('loveWave'); c.width = 172 * r; c.height = 152 * r;
+    gauge = c.getContext('2d'); gauge._r = r;
+    pink = gauge.createLinearGradient(0, -3, 0, 110);
+    [[0, '#ffd3e8'], [.48, '#ff86bd'], [.52, '#f8609f'], [1, '#ff9fcb']].forEach(([o, k]) => pink.addColorStop(o, k));
+  }
+  function drawGauge(dt) {
+    const g = gauge, r = g._r, s = r * 1.52;
+    level.t = Math.min(1, level.t + dt / .9); flow = (flow + dt / 2.6 * 48) % 48;
+    const v = level.from + (level.to - level.from) * spring(level.t);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    g.save(); g.setTransform(s, 0, 0, s, 86 * r, 76 * r); g.clip(HEART);
+    g.translate(-flow, v); g.fillStyle = pink; g.fill(WAVE); g.restore();
+  }
+
+  /* ---------- 背景。表示中と次の場面の分だけを展開しておく ---------- */
+  let bgKey = null, base = null, tone = '', bgShown = null, bgTimer = 0, bgNo = 0;
+  const actual = k => C.toned[tone]?.[k] || k;
   function build() {
-    for (const k in C.backgrounds) { const i = new Image(); i.src = C.backgrounds[k]; i.alt = ''; $('bg').append(i); bgs[k] = i; }
-    C.faces.forEach((f, n) => { const i = new Image(); i.src = f.src; i.alt = ''; i.style.transform = `translate(${f.dx * .9}px,${f.dy * .9}px)`; $('breath').append(i); faces[n] = i; });
-    faces[0].classList.add('on');
-    $('stillImg').src = C.still; $('inkImg').src = C.ink;
     $('windowArt').innerHTML = windowArt(1640, 236, 'gGlass') + windowArt(1640, 236, 'gNight');
     $('placePlate').innerHTML = `<svg class="art" viewBox="0 0 470 112" style="width:470px;height:112px"><path d="M6 10H410Q440 14 462 54 440 94 410 98H6Q26 54 6 10Z" fill="url(#gGlass)" stroke="#5aa9d6" stroke-width="7"/><path d="M6 10H410Q440 14 462 54 440 94 410 98H6Q26 54 6 10Z" fill="none" stroke="url(#gRim)" stroke-width="4"/><path d="M26 20H404Q424 24 436 48H30Z" fill="url(#gGloss)" opacity=".7"/>${use('gem', 452, 54, 46)}</svg><b id="clock"></b><span id="placeName"></span><i id="sceneNo"></i>`;
-    $('lovePlate').innerHTML = `<svg viewBox="-70 -64 140 128"><defs><clipPath id="loveClip"><use href="#heart"/></clipPath></defs><g transform="scale(1.28)"><use href="#heart" fill="#fff" opacity=".92" stroke="#fff" stroke-width="13"/><use href="#heart" fill="#e4eefb" stroke="#ff8fc6" stroke-width="7"/><g clip-path="url(#loveClip)"><g id="loveLevel"><path id="loveWave" d="M-90 0Q-78-6-66 0T-42 0-18 0 6 0 30 0 54 0 78 0 102 0V110H-90Z" fill="url(#gPink)"/></g></g><use href="#heart" fill="none" stroke="#fff" stroke-width="2.5"/><ellipse cx="-20" cy="-20" rx="11" ry="6.5" fill="#fff" opacity=".9" transform="rotate(-38 -20 -20)"/></g></svg><span id="loveText"></span>`;
+    $('lovePlate').innerHTML = `<div class="gauge"><svg class="base" viewBox="-70 -64 140 128"><g transform="scale(1.28)"><use href="#heart" fill="#fff" opacity=".92" stroke="#fff" stroke-width="13"/><use href="#heart" fill="#e4eefb" stroke="#ff8fc6" stroke-width="7"/></g></svg><canvas id="loveWave"></canvas><svg viewBox="-70 -64 140 128"><g transform="scale(1.28)"><use href="#heart" fill="none" stroke="#fff" stroke-width="2.5"/><ellipse cx="-20" cy="-20" rx="11" ry="6.5" fill="#fff" opacity=".9" transform="rotate(-38 -20 -20)"/></g></svg></div><span id="loveText"></span>`;
+    initGauge();
+    // 終わった演出は画面から外し、描画領域を残さない
+    $('banner').addEventListener('animationend', e => { if (e.target === $('banner')) { $('banner').className = ''; $('banner').replaceChildren(); } });
+    $('verdict').addEventListener('animationend', () => { $('verdict').className = ''; });
     // ツール
     [['LOG', 'log'], ['HIDE', 'hide'], ['FULL', 'full'], ['OPTION', 'option'], ['TITLE', 'title']].forEach(([t, act]) => {
       const b = el('button', 'tool', `<span>${t}</span>`); b.type = 'button'; b.dataset.act = act;
@@ -73,29 +130,54 @@ window.UI = (() => {
       $('tools').append(b);
     });
   }
-  /* 通信が途切れたときは2回まで読み直す */
-  async function decode(i, left = 2) {
-    try { await i.decode(); } catch (e) {
-      if (!left) throw e;
-      await new Promise(r => setTimeout(r, 800)); const s = i.getAttribute('src'); i.removeAttribute('src'); i.src = s;
-      return decode(i, left - 1);
-    }
+  /* 圧縮データをまとめて読み込む。展開するのはタイトルの分だけ */
+  const tonedFace = (t, n) => t ? C.faces[n].src.replace('.webp', `_${t}.webp`) : C.faces[n].src;
+  async function preload() {
+    const list = [C.logo, C.santa, ...Object.values(C.backgrounds), ...C.faces.map(f => f.src), C.still, C.ink, ...FX.files];
+    const failed = await ASSETS.fetchAll([...new Set(list)], v => { const p = Math.round(v * 100) + '%'; $('loading').querySelector('.bar i').style.width = p; $('loading').querySelector('.state').textContent = 'Now Loading… ' + p; });
+    if (failed.length) return failed;
+    FX.mount(); await Promise.all([titleArt(true), background('title', 0)]);
+    return failed;
   }
-  function preload() {
-    const list = [...document.images];
-    let n = 0; const failed = [];
-    return Promise.all(list.map(i => decode(i).catch(() => failed.push(i.getAttribute('src'))).then(() => { n++; const p = Math.round(n / list.length * 100) + '%'; $('loading').querySelector('.bar i').style.width = p; $('loading').querySelector('.state').textContent = 'Now Loading… ' + p; }))).then(() => failed);
+  /* 夜・暗がりの立ち絵は、遊び始めてから裏で読み込む */
+  const preloadRest = () => ASSETS.fetchAll(['night', 'dark'].flatMap(t => C.faces.map((f, n) => tonedFace(t, n))));
+  async function titleArt(on) {
+    const list = [['santaImg', C.santa], ['logoImg', C.logo], ['logoGlow', C.logo]];
+    if (on) await Promise.all(list.map(([i, s]) => ASSETS.fill($(i), s))); else list.forEach(([i]) => ASSETS.empty($(i)));
   }
-  function background(key, ms = 900) {
-    if (key === bgKey) return;
-    const next = bgs[key], prev = bgs[bgKey]; bgKey = key;
+  /* next に次の場所を渡すと、切り替えが終わってから先に展開しておく */
+  function background(key, ms = 900, next = null) { base = bgKey = key; return swap(actual(key), ms, next && actual(next)); }
+  async function swap(key, ms, ahead) {
+    const no = ++bgNo, src = C.backgrounds[key], prevSrc = bgShown;
+    const settle = () => {
+      for (const k in C.backgrounds) { const s = C.backgrounds[k]; if (s !== bgShown && k !== ahead) ASSETS.release(s); }
+      if (ahead) ASSETS.image(C.backgrounds[ahead]);
+    };
+    const el = await ASSETS.image(src);
+    if (no !== bgNo) return;                          // 待っている間に次の切り替えが始まった
+    if (src === prevSrc) return settle();
     clearTimeout(bgTimer);
-    for (const k in bgs) if (bgs[k] !== next && bgs[k] !== prev) bgs[k].className = '';
+    const prev = [...$('bg').children].find(e => e.dataset.src === prevSrc);
+    bgShown = src;
     if (prev) { prev.style.transitionDuration = '0ms'; prev.className = 'under'; }
-    next.style.transitionDuration = '0ms'; next.className = 'over'; void next.offsetWidth;
-    next.style.transitionDuration = ms + 'ms'; next.classList.add('on');
-    bgTimer = setTimeout(() => { if (prev) prev.className = ''; next.className = 'over on'; }, ms + 60);
+    $('bg').append(el); el.style.transitionDuration = '0ms'; el.className = 'over'; void el.offsetWidth;
+    el.style.transitionDuration = ms + 'ms'; el.classList.add('on');
+    if (!ms) { el.className = 'under'; settle(); } else bgTimer = setTimeout(() => { el.className = 'under'; settle(); }, ms + 60);
   }
+
+  /* ---------- 立ち絵。その場面で使う表情だけを展開しておく ---------- */
+  let faces = [], faceNo = 0, castTone = null, castNo = 0;
+  async function cast(t, list) {
+    const no = ++castNo, want = [...new Set([0, ...list])];
+    if (t === castTone && want.every(n => faces[n])) return;
+    const got = []; await Promise.all(want.map(async n => { got[n] = await ASSETS.image(tonedFace(t, n)); }));
+    if (no !== castNo) return;
+    const old = faces.filter(Boolean); faces = got; castTone = t; if (!faces[faceNo]) faceNo = 0;
+    faces.forEach((i, n) => { const f = C.faces[n]; i.style.transform = `translate(${f.dx * .9}px,${f.dy * .9}px)`; i.className = n === faceNo ? 'on' : ''; });
+    $('breath').replaceChildren(...faces.filter(Boolean));
+    old.forEach(i => { if (!faces.includes(i)) ASSETS.release(i.dataset.src); });
+  }
+  function uncast() { castNo++; faces.filter(Boolean).forEach(i => ASSETS.release(i.dataset.src)); faces = []; castTone = null; faceNo = 0; }
   function face(n) {
     if (!faces[n] || n === faceNo) return;
     faces.forEach((f, i) => { f.className = i === faceNo ? 'on prev' : i === n ? 'on' : ''; });
@@ -104,31 +186,35 @@ window.UI = (() => {
     const drop = () => { now.removeEventListener('transitionend', drop); if (old !== faces[faceNo]) old.className = ''; };
     now.addEventListener('transitionend', drop); clearTimeout(face.t); face.t = setTimeout(drop, 900);
   }
-  function chara(visible, ms = 600) { const c = $('chara'); c.style.transitionDuration = `${ms}ms,450ms`; c.classList.toggle('visible', visible); }
+  function chara(visible, ms = 600) { const c = $('chara'); c.style.transitionDuration = `${ms}ms,450ms`; c.classList.toggle('visible', visible); if (visible) stir(); }
   const aside = on => $('chara').classList.toggle('aside', on);
-  function room({ night = false, dark = false } = {}) { $('stage').classList.toggle('is-night', night); $('stage').classList.toggle('is-dark', dark); }
+  /* 部屋の明るさ。ms を渡すと、いまの背景をその場で明るい絵／暗い絵へ切り替える */
+  function room({ night = false, dark = false } = {}, ms = null) {
+    $('stage').classList.toggle('is-night', night); $('stage').classList.toggle('is-dark', dark);
+    tone = night ? 'night' : dark ? 'dark' : '';
+    return ms === null || !base ? Promise.resolve() : swap(actual(base), ms);
+  }
 
   /* ---------- HUD ---------- */
   function hud({ time, place, scene = '', love = null, special = false }) {
+    const fresh = $('hud').hidden || $('lovePlate').hidden;
     show('hud'); $('clock').textContent = time; $('placeName').textContent = place; $('sceneNo').textContent = scene;
     show('lovePlate', love !== null || special);
     $('lovePlate').classList.toggle('special', special);
     $('loveText').textContent = special ? 'SPECIAL' : '好感度';
-    setLove(special ? 100 : love ?? 0);
+    setLove(special ? 100 : love ?? 0, fresh);
   }
-  function setLove(v) { $('loveLevel').style.transform = `translateY(${38 - 78 * v / 100}px)`; }
+  function setLove(v, jump = false) {
+    const to = 38 - 78 * v / 100; if (to === level.to && !jump) return;
+    level = { from: jump ? to : level.from + (level.to - level.from) * spring(level.t), to, t: jump ? 1 : 0 }; stir();
+  }
   function pulseLove(cls) { const p = $('lovePlate'); p.classList.remove('beatUp', 'beatBest', 'beatDown'); void p.offsetWidth; p.classList.add(cls); }
   function banner(no, place, time) {
     const b = $('banner'); b.className = '';
     b.innerHTML = `<svg class="art" viewBox="0 0 1920 190" style="width:1920px;height:190px"><path d="M0 26H1920V164H0Z" fill="url(#gGlass)"/><path d="M0 26H1920M0 164H1920" stroke="url(#gRim)" stroke-width="6"/><g transform="translate(0 167)"><rect width="1920" height="19" fill="url(#lace)"/></g>${use('gem', 560, 95, 62)}${use('gemBlue', 1360, 95, 62)}</svg><i>${no}</i><b>${esc(place)}</b><span>${time}</span>`;
     void b.offsetWidth; b.className = 'go';
   }
-  const VERDICT = { perfect: 'PERFECT!!', up: 'LOVE UP', down: 'LOVE DOWN' };
-  function verdict(kind) {
-    const v = $('verdict'); v.className = '';
-    v.innerHTML = `<svg viewBox="0 0 1100 220"><text class="o" x="550" y="150">${VERDICT[kind]}</text><text class="w" x="550" y="150">${VERDICT[kind]}</text><text class="i" x="550" y="150">${VERDICT[kind]}</text></svg>`;
-    void v.offsetWidth; v.className = 'go ' + kind;
-  }
+  function verdict(kind) { const v = $('verdict'); v.className = ''; void v.offsetWidth; v.className = 'go ' + kind; }
 
   /* ---------- 会話ウィンドウ ---------- */
   let typing = null, speed = 6;
@@ -147,19 +233,20 @@ window.UI = (() => {
     for (let f = parseFloat(getComputedStyle(t).fontSize); t.scrollHeight > t.clientHeight && f > 26;) t.style.fontSize = --f + 'px';
     b.textContent = '';
     const chars = [...text], started = performance.now(), ms = speed >= 10 ? 0 : 74 - speed * 7;
-    $('nextMark').classList.remove('on');
-    const finish = () => { stopType(); a.textContent = text; b.textContent = ''; $('nextMark').classList.add('on'); done(); };
+    mark(false);
+    const finish = () => { stopType(); a.textContent = text; b.textContent = ''; mark(true); done(); };
     typing = { finish, id: 0 };
     if (!ms) return finish();
     b.textContent = text;
+    let at = 0;
     typing.id = setInterval(() => {
       const n = Math.floor((performance.now() - started) / ms);
-      if (n >= chars.length) finish(); else { a.textContent = chars.slice(0, n).join(''); b.textContent = chars.slice(n).join(''); }
-    }, 16);
+      if (n >= chars.length) finish(); else if (n !== at) { at = n; a.textContent = chars.slice(0, n).join(''); b.textContent = chars.slice(n).join(''); }
+    }, Math.max(16, ms / 2));
   }
   function stopType() { if (typing) clearInterval(typing.id); typing = null; }
   const finishType = () => { if (typing) { typing.finish(); return true; } return false; };
-  const dialog = on => { show('window', on); show('tools', on); if (!on) { $('text').textContent = ''; $('nextMark').classList.remove('on'); } };
+  const dialog = on => { show('window', on); show('tools', on); if (!on) { $('text').textContent = ''; mark(false); } };
 
   /* ---------- 選択肢 ---------- */
   let cursor = -1;
@@ -213,28 +300,47 @@ window.UI = (() => {
       return r;
     };
     const toggle = (label, on, fn) => { const r = el('div', 'tog', `<span>${label}</span>`), k = button(on() ? 'ON' : 'OFF', 200, 66, on() ? 'gPink' : 'gBlue', async () => { await fn(); setTimeout(() => { k.lastElementChild.textContent = on() ? 'ON' : 'OFF'; k.querySelector('.face').setAttribute('fill', `url(#${on() ? 'gPink' : 'gBlue'})`); }, 120); }); r.append(k); return r; };
+    const quality = () => {
+      const r = el('div', 'qual', '<b>描画品質</b>'), bs = [['auto', '自動'], ['high', '高品質'], ['save', '省電力']].map(([v, t]) => button(t, 186, 60, set.quality === v ? 'gPink' : 'gBlue', () => { change('quality', v); bs.forEach((x, i) => x.querySelector('.face').setAttribute('fill', `url(#${['auto', 'high', 'save'][i] === v ? 'gPink' : 'gBlue'})`)); }));
+      r.append(...bs); return r;
+    };
     b.append(slider('BGM音量', 'bgm', 0, 100, v => v), slider('SE音量', 'se', 0, 100, v => v),
-      slider('テキスト表示速度', 'textSpeed', 1, 10, v => v === 10 ? '一括' : v),
+      slider('テキスト表示速度', 'textSpeed', 1, 10, v => v === 10 ? '一括' : v), quality(),
       row(toggle('ミュート', () => set.mute, () => change('mute', !set.mute)), ...(document.fullscreenEnabled ? [toggle('全画面表示', () => !!document.fullscreenElement, () => fullscreen())] : [])),
       row(button('とじる', 280, 82, 'gBlue', closeModal, { gem: 'gemBlue' })));
     modal('オプション', b, 1120);
   }
-  function gallery(unlocked) {
+  function gallery(unlocked, rec, saved) {
     const b = el('div', 'gal');
-    const c = el('button', 'cell ' + (unlocked ? '' : 'locked'), unlocked ? `<img src="${C.still}" alt=""><span>01 / ${C.stillName}</span>` : `<i><svg viewBox="-50 -50 100 100"><use href="#gemBlue" x="-50" y="-50" width="100" height="100"/></svg><b>？？？</b></i><span>01 / ？？？　TRUE ENDで解放</span>`);
+    const c = el('button', 'cell ' + (unlocked ? '' : 'locked'), unlocked ? `<img src="${ASSETS.url(C.still)}" alt=""><span>01 / ${C.stillName}</span>` : `<i><svg viewBox="-50 -50 100 100"><use href="#gemBlue" x="-50" y="-50" width="100" height="100"/></svg><b>？？？</b></i><span>01 / ？？？　TRUE ENDで解放</span>`);
     c.type = 'button';
-    c.addEventListener('click', e => { e.stopPropagation(); c.blur(); if (!unlocked) return Sound.se('cursor'); Sound.se('still'); const v = el('div', 'viewer', `<img src="${C.still}" alt="">`); v.addEventListener('click', ev => { ev.stopPropagation(); v.remove(); }); $('modal').append(v); });
-    b.append(c, row(button('とじる', 280, 82, 'gBlue', closeModal, { gem: 'gemBlue' })));
-    modal('CGギャラリー', b, 1160);
+    c.addEventListener('click', e => { e.stopPropagation(); c.blur(); if (!unlocked) return Sound.se('cursor'); Sound.se('still'); const v = el('div', 'viewer', `<img src="${ASSETS.url(C.still)}" alt="">`); v.addEventListener('click', ev => { ev.stopPropagation(); v.remove(); }); $('modal').append(v); });
+    const kinds = RECORD.kinds, got = kinds.filter(k => rec.ends[k].count).length, line = (t, v, u) => `<p><span>${t}</span><b>${v}<small>${u}</small></b></p>`;
+    const r = el('div', 'records', '<h3>攻略実績</h3>' + line('累計プレイ回数', rec.plays, '回') + line('累計エンディング到達回数', rec.clears, '回') + line('エンディング回収', got, `/ ${kinds.length}`)
+      + line('過去最高好感度', rec.clears ? rec.bestLove : '−', '') + line('過去最高PERFECT数', rec.clears ? rec.bestPerfect : '−', rec.clears ? '/ 12' : '')
+      + `<table>${kinds.map(k => { const e = rec.ends[k]; return `<tr class="${k}${e.count ? '' : ' none'}"><th>${k} END</th>${e.count ? `<td>${e.count}回</td><td>初回 ${e.first}周目</td>` : '<td colspan="2">未到達</td>'}</tr>`; }).join('')}</table>`
+      + (saved ? '' : '<em>この環境では記録が保存されません</em>'));
+    b.append(c, r, row(button('とじる', 280, 82, 'gBlue', closeModal, { gem: 'gemBlue' })));
+    modal('CGギャラリー', b, 1620);
+  }
+  function notice(text) {
+    const b = el('div', '', `<p class="ask">${esc(text).replace(/\n/g, '<br>')}</p>`);
+    b.append(row(button('OK', 280, 82, 'gPink', closeModal))); modal('お知らせ', b, 1160);
   }
   function fullscreen() { if (!document.fullscreenEnabled) return Promise.resolve(); return (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); }
 
   /* ---------- スチル・エンディング ---------- */
-  function still(on, { badge = false, dim = false } = {}) { show('still', on); show('unlockBadge', on && badge); $('still').classList.toggle('dim', dim); $('window').classList.toggle('night', on); }
-  function ending(kind, d, back) {
+  async function still(on, { badge = false, dim = false } = {}) {
+    if (on) await ASSETS.fill($('stillImg'), C.still); else ASSETS.empty($('stillImg'));
+    show('still', on); show('unlockBadge', on && badge); $('still').classList.toggle('dim', dim); $('window').classList.toggle('night', on);
+  }
+  async function ending(kind, d, res, back) {
     const e = $('end'); e.className = ''; e.dataset.kind = kind;
     $('endLabel').textContent = d.label; $('endTitle').textContent = d.title; $('endText').textContent = d.text;
+    const cell = (name, v, u, cls = '') => `<div class="${cls}"><dt>${name}</dt><dd>${v}<small>${u}</small></dd></div>`, lap = n => n ? [n, '周目'] : ['−', ''];
+    $('endRecord').innerHTML = cell('最終好感度', res.love, '') + cell('PERFECT', res.perfect, '/ 12') + cell('今回のプレイ', ...lap(res.run), 'now') + cell(`初回${kind} END到達`, ...lap(res.first));
     show('inkBox', kind !== 'TRUE');
+    if (kind !== 'TRUE') await ASSETS.fill($('inkImg'), C.ink);
     $('endMenu').replaceChildren(button('タイトルへ', 360, 86, kind === 'TRUE' ? 'gPink' : 'gBlue', back, { gem: kind === 'TRUE' ? 'gem' : 'gemBlue' }));
     e.style.setProperty('--ink', (C.inkMs[kind] || 0) + 'ms');
     show('end');
@@ -245,14 +351,16 @@ window.UI = (() => {
   /* すべてを初期状態へ */
   function reset() {
     stopType(); hideChoices(); closeModal(); dialog(false); still(false); room(); chara(false, 0); aside(false); face(0);
+    ASSETS.empty($('inkImg')); titleArt(false);
     ['hud', 'end', 'title'].forEach(i => show(i, false));
-    $('banner').className = ''; $('verdict').className = ''; $('verdict').innerHTML = ''; $('banner').innerHTML = '';
+    $('banner').className = ''; $('verdict').className = ''; $('banner').innerHTML = '';
     $('stage').classList.remove('ui-hidden');
   }
 
   return {
-    $, show, el, button, build, preload, background, face, chara, aside, room, hud, setLove, pulseLove, banner, verdict, name, type, finishType, dialog,
-    choices, select, decide, hideChoices, modal, closeModal, ask, backlog, options, gallery, fullscreen, still, ending, endGo, curtain, reset, row,
+    $, show, el, button, build, preload, preloadRest, titleArt, cast, uncast, mark, background, face,
+    quality() { put($('breath'), 'none'); put($('santaFloat'), 'none'); stir(); }, chara, aside, room, hud, setLove, pulseLove, banner, verdict, name, type, finishType, dialog,
+    choices, select, decide, hideChoices, notice, modal, closeModal, ask, backlog, options, gallery, fullscreen, still, ending, endGo, curtain, reset, row,
     setSpeed(v) { speed = v; }, get cursor() { return cursor; }, get modalOpen() { return !$('modal').hidden; }, get faceNo() { return faceNo; }, get bgKey() { return bgKey; }
   };
 })();

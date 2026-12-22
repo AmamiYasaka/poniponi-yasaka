@@ -17,8 +17,9 @@ window.Sound = (() => {
   const slots = [];
   function unlock() {
     if (ctx) { wake(); return; }
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    ctx.resume();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;                                 // 音に対応しない環境でも、無音でゲームは進む
+    ctx = new AC(); ctx.resume();
     for (let i = 0; i < 3; i++) {
       const el = new Audio(); el.preload = 'auto'; el.setAttribute('playsinline', '');
       const gain = ctx.createGain(); gain.gain.value = 0;
@@ -67,9 +68,13 @@ window.Sound = (() => {
       const old = current; leaving.add(old); fadeVoice(old, 0, LOOP_FADE);
       current = makeVoice(old.key); fadeVoice(current, 1, LOOP_FADE / 2); start(current); note('loop', old.key);
     }
-    if (!current && !leaving.size) { clearInterval(ticker); ticker = null; }
+    clearTimeout(ticker); ticker = null;
+    if (!current && !leaving.size) return;
+    // フェード中だけ細かく、鳴らしているだけの間はループ位置の確認のみ
+    const fading = leaving.size || now - current.t0 < current.ms;
+    ticker = setTimeout(tick, fading ? 40 : 250);
   }
-  const run = () => { ticker ??= setInterval(tick, 40); };
+  const run = () => { clearTimeout(ticker); ticker = setTimeout(tick, 0); };
 
   function bgm(key, ms = 1600) {
     if (!ctx || (current && current.key === key)) return;
@@ -97,16 +102,16 @@ window.Sound = (() => {
   }
   function stopSe() { for (const k in live) { live[k].forEach(n => { try { n.stop(); } catch (e) { /* 終了済み */ } }); live[k] = []; } }
 
-  /* 場面転換音（合成） */
+  /* 場面転換音（合成）。雑音の素材は最初の1回だけ作る */
+  let noise = null;
   function whoosh() {
     note('se', 'scene');
     if (!ctx || vol.mute || !vol.se) return;
     const t = ctx.currentTime, out = ctx.createGain();
     out.gain.value = 0.5 * vol.se; out.connect(ctx.destination);
-    const len = Math.floor(ctx.sampleRate * 0.7), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    if (!noise) { const len = Math.floor(ctx.sampleRate * 0.7); noise = ctx.createBuffer(1, len, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
     const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    n.buffer = buf; f.type = 'bandpass'; f.Q.value = 1.1;
+    n.buffer = noise; f.type = 'bandpass'; f.Q.value = 1.1;
     f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(3200, t + 0.5);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.22); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.68);
     n.connect(f).connect(g).connect(out); n.start(t);
@@ -116,6 +121,7 @@ window.Sound = (() => {
       a.gain.exponentialRampToValueAtTime(0.09, s + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, s + 0.7);
       o.connect(a).connect(out); o.start(s); o.stop(s + 0.75);
     });
+    setTimeout(() => out.disconnect(), 1600);
   }
 
   function setVolume(v) { Object.assign(vol, v); if (current) apply(current); leaving.forEach(apply); if (vol.mute) stopSe(); }

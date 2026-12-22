@@ -7,7 +7,16 @@
 <meta property="og:title" content="ぽにぽにやさかメモリアル♡">
 <meta property="og:description" content="天海やさかと過ごすクリスマスデート。ブラウザですぐ遊べます。">
 <title>ぽにぽにやさかメモリアル♡</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cpath fill='%23ff6db3' d='M0 38C-9 28-42 10-42-15-42-40-12-43 0-21 12-43 42-40 42-15 42 10 9 28 0 38Z'/%3E%3C/svg%3E">
+<!-- ホーム画面・タブのアイコン -->
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="application-name" content="やさメモ">
+<meta name="apple-mobile-web-app-title" content="やさメモ">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1226">
 <link rel="stylesheet" href="css/main.css">
 <link rel="stylesheet" href="css/effects.css">
 <link rel="stylesheet" href="css/web.css">
@@ -40,38 +49,36 @@
 
 <main id="stage">
   <div id="bg"></div>
-  <div id="night"></div>
-  <div id="dark"></div>
+
   <canvas id="air" width="1920" height="1080"></canvas>
   <div id="chara"><div id="breath"></div></div>
   <div id="vignette"></div>
-  <div id="burst"><i class="rays"></i><i class="glow"></i><i class="frame"></i></div>
+  <div id="burst"><img id="rays" alt=""><img id="flash" alt=""><img id="frame" alt=""><img id="glowUp" alt=""><img id="glowDown" alt=""></div>
 
   <div id="hud" hidden>
     <div id="placePlate"></div>
     <div id="lovePlate"></div>
   </div>
-  <div id="still" hidden><img id="stillImg" alt=""><span id="unlockBadge" hidden>SPECIAL CG UNLOCKED</span></div>
+  <div id="still" hidden><div id="stillPic"><img id="stillImg" alt=""></div><span id="unlockBadge" hidden>SPECIAL CG UNLOCKED</span></div>
   <div id="banner"></div>
-  <div id="verdict"></div>
+  <div id="verdict"><img id="vPerfect" alt="PERFECT!!"><img id="vUp" alt="LOVE UP"><img id="vDown" alt="LOVE DOWN"></div>
   <div id="choices" hidden></div>
   <div id="window" hidden>
-    <div id="windowArt"></div>
-    <div id="namePlate"></div>
+    <div id="windowBase"><div id="windowShade"><div id="windowArt"></div><div id="namePlate"></div></div></div>
     <div id="text"></div>
     <div id="nextMark"><svg viewBox="-50 -50 100 100"><use href="#gem" x="-50" y="-50" width="100" height="100"/></svg></div>
   </div>
   <nav id="tools" hidden></nav>
 
   <section id="title" hidden>
-    <img id="santa" src="assets/title/santa_yasaka.webp" alt="">
-    <div id="logo"><img class="aura" src="assets/title/logo.webp" alt=""><img src="assets/title/logo.webp" alt="ぽにぽにやさかメモリアル♡"></div>
+    <div id="santa"><div id="santaFloat"><img id="santaImg" alt=""></div></div>
+    <div id="logo"><div id="logoAura"><img id="logoGlow" alt=""></div><img id="logoImg" alt="ぽにぽにやさかメモリアル♡"></div>
     <div id="menu"></div>
   </section>
 
   <section id="end" hidden>
     <div id="inkBox"><img id="inkImg" alt=""></div>
-    <div id="endBody"><p id="endLabel"></p><h1 id="endTitle"></h1><p id="endText"></p><div id="endMenu"></div></div>
+    <div id="endBody"><p id="endLabel"></p><h1 id="endTitle"></h1><p id="endText"></p><dl id="endRecord"></dl><div id="endMenu"></div></div>
   </section>
 
   <canvas id="fx" width="1920" height="1080"></canvas>
@@ -84,6 +91,8 @@
 
 <script src="data/config.js"></script>
 <script src="data/scenario.js"></script>
+<script src="js/core.js"></script>
+<script src="js/record.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/effects.js"></script>
 <script src="js/ui.js"></script>

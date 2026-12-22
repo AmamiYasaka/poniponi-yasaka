@@ -1,16 +1,29 @@
-/* 雪・光の粒・ハートの演出。発光は最初に一度だけ描いて使い回し、OBS併用時の負荷を抑えます。 */
+/* 雪・光の粒・ハートの演出。発光は最初に一度だけ描いて使い回します。
+   何も描いていないキャンバスは画面から外し、メモリと合成の負荷をなくします。 */
 window.FX = (() => {
   const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
   const air = document.getElementById('air').getContext('2d');   // 立ち絵の後ろ
   const top = document.getElementById('fx').getContext('2d');    // 最前面
-  /* スマホは描画解像度を半分にして負荷と発熱を抑える */
-  const Q = matchMedia('(pointer: coarse)').matches ? .5 : 1;
-  for (const g of [air, top]) { g.canvas.width = 1920 * Q; g.canvas.height = 1080 * Q; g.setTransform(Q, 0, 0, Q, 0, 0); }
+  let Q = 0;
+  function quality() {
+    const { res, ambient: n } = QUALITY.now;
+    if (Q !== res) { Q = res; for (const g of [air, top]) { g.canvas.width = 1920 * Q; g.canvas.height = 1080 * Q; g.setTransform(Q, 0, 0, Q, 0, 0); } }
+    if (n !== density) { density = n; const m = mode; mode = ''; ambient(m); }
+  }
+  let density = 1;
+  const shown = new Map([[air, false], [top, false]]);
+  for (const g of [air, top]) g.canvas.style.display = 'none';
+  function begin(g, use) {
+    if (use || shown.get(g)) g.clearRect(0, 0, 1920, 1080);
+    if (use !== shown.get(g)) { shown.set(g, use); g.canvas.style.display = use ? '' : 'none'; }
+  }
   const HEART = new Path2D('M0 38C-9 28-42 10-42-15-42-40-12-43 0-21 12-43 42-40 42-15 42 10 9 28 0 38Z');
 
   function sprite(size, draw) {
     const c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d'); g.translate(size / 2, size / 2); draw(g, size); return c;
+    const g = c.getContext('2d'), paint = () => { g.setTransform(1, 0, 0, 1, size / 2, size / 2); draw(g, size); };
+    c.addEventListener('contextrestored', paint);   // 端末が描画データを破棄した場合に描き直す
+    paint(); return c;
   }
   function heartSprite(glow, fillA, fillB, line = '#fff', blur = 26, zoom = 1) {
     return sprite(200 * zoom, g => {
@@ -54,7 +67,7 @@ window.FX = (() => {
   let mode = 'none', back = [], front = [];
   const flake = (far) => ({ s: SP.snow, x: rnd(0, 1920), y: rnd(-1080, 1080), r: far ? rnd(5, 12) : rnd(11, 24), vy: far ? rnd(26, 52) : rnd(55, 95), sw: rnd(10, 34), ph: rnd(0, TAU), w: rnd(.3, .9), a: far ? rnd(.45, .9) : rnd(.35, .7) });
   const mote = s => ({ s, x: rnd(0, 1920), y: rnd(0, 1080), r: rnd(6, 16), vy: rnd(-16, -6), sw: rnd(8, 26), ph: rnd(0, TAU), w: rnd(.4, 1.1), a: rnd(.25, .6), tw: 1 });
-  const make = (n, f) => Array.from({ length: n }, f);
+  const make = (n, f) => Array.from({ length: Math.ceil(n * density) }, f);
   function ambient(m) {
     if (m === mode) return; mode = m; back = []; front = [];
     if (m === 'title') { back = [...make(90, () => flake(true)), ...make(16, () => mote(pick([SP.warm, SP.pinkDot])))]; front = [...make(14, () => flake(false)), ...make(9, () => ({ ...mote(pick([SP.gold, SP.rose])), r: rnd(14, 30), a: rnd(.4, .8) }))]; }
@@ -74,10 +87,15 @@ window.FX = (() => {
   }
 
   /* ---------- 一時的な粒子 ---------- */
-  let parts = [];
-  const add = p => parts.push({ t: -(p.delay || 0), vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0, sway: 0, ph: rnd(0, TAU), a: 1, grow: .16, ...p });
+  const parts = [], pool = [];
+  const BASE = { vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0, sway: 0, a: 1, grow: .16, delay: 0, back: false, shrink: 0, expand: 0, twinkle: 0 };
+  const add = p => { const o = Object.assign(pool.pop() || {}, BASE, p); o.t = -o.delay; o.ph = rnd(0, TAU); parts.push(o); };
+  function sweep() {
+    let n = 0;
+    for (const p of parts) { if (p.t < p.life) parts[n++] = p; else pool.push(p); }
+    parts.length = n;
+  }
   function drawParts(dt) {
-    parts = parts.filter(p => p.t < p.life);
     for (const p of parts) {
       const g = p.back ? air : top;
       p.t += dt; if (p.t < 0) continue;
@@ -93,24 +111,26 @@ window.FX = (() => {
     for (const g of [air, top]) { g.setTransform(Q, 0, 0, Q, 0, 0); g.globalAlpha = 1; }
   }
 
-  let raf = 0, last = 0;
-  function frame(now) {
-    if (now - last < 14) { raf = requestAnimationFrame(frame); return; }   // 高リフレッシュレート環境でも約60fpsに抑える
-    const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; const t = now / 1000;
-    air.clearRect(0, 0, 1920, 1080); top.clearRect(0, 0, 1920, 1080);
-    drawAir(air, back, t, dt); air.globalAlpha = 1;
-    drawAir(top, front, t, dt); top.globalAlpha = 1;
-    drawParts(dt);
-    if (back.length || front.length || parts.length) raf = requestAnimationFrame(frame);
-    else { raf = 0; air.clearRect(0, 0, 1920, 1080); top.clearRect(0, 0, 1920, 1080); }
+  function frame(dt, t) {
+    sweep();
+    let b = back.length > 0, f = front.length > 0;
+    for (const p of parts) if (p.back) b = true; else f = true;
+    begin(air, b); begin(top, f);
+    if (!b && !f) return false;                     // 描くものがなければループから外れる
+    if (back.length) { drawAir(air, back, t, dt); air.globalAlpha = 1; }
+    if (front.length) { drawAir(top, front, t, dt); top.globalAlpha = 1; }
+    if (parts.length) drawParts(dt);
   }
-  function wake() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  const wake = () => LOOP.add('fx', frame);
 
-  /* 初回だけ描画が引っかからないよう、読み込み中に全素材を一度描いておく */
-  function warm() {
-    for (const g of [air, top]) { g.globalAlpha = .004; for (const k in SP) g.drawImage(SP[k], 0, 0, 300, 300); g.globalAlpha = 1; }
-    burst.className = 'perfect'; setTimeout(() => { burst.className = ''; }, 400);
-  }
+  /* 演出用の画像。スマホでは画面に合った大きさの素材を使う */
+  const DIR = 'assets/effects/', ART = { rays: QUALITY.touch ? 'rays_1024' : 'rays_2048', flash: 'flash', frame: 'neon_frame', glowUp: 'glow_up', glowDown: 'glow_down', vPerfect: 'verdict_perfect', vUp: 'verdict_up', vDown: 'verdict_down' };
+  const files = Object.values(ART).map(n => `${DIR}${n}.webp`);
+  const mount = () => { for (const k in ART) ASSETS.fill(document.getElementById(k), `${DIR}${ART[k]}.webp`); };
+  /* 選択肢を出している間に展開を済ませ、選んだ瞬間に処理が集中しないようにする */
+  const prepare = () => { for (const k in ART) document.getElementById(k).decode?.().catch(() => {}); };
+  /* 初回だけ描画が引っかからないよう、読み込み中に粒子の素材を一度描いておく */
+  function warm() { for (const g of [air, top]) { g.globalAlpha = .004; for (const k in SP) g.drawImage(SP[k], 0, 0, 300, 300); g.globalAlpha = 1; } }
 
   /* ---------- 好感度演出 ---------- */
   const burst = document.getElementById('burst');
@@ -140,7 +160,8 @@ window.FX = (() => {
     for (let i = 0; i < 7; i++) add({ s: SP.sad, x: i % 2 ? rnd(1280, 1540) : rnd(380, 640), y: rnd(230, 430), size: rnd(58, 112), vy: rnd(10, 50), g: rnd(170, 280), sway: 6, rot: rnd(-.3, .3), vr: rnd(-.9, .9), shrink: .65, delay: rnd(0, .35), life: rnd(1.2, 1.7), a: .9 });
     wake();
   }
-  function clear() { parts = []; clearTimeout(flash.t); burst.className = ''; }
+  function clear() { pool.push(...parts); parts.length = 0; clearTimeout(flash.t); burst.className = ''; }
+  quality();
 
-  return { warm, ambient, perfect, up, down, clear, get count() { return parts.length; }, get mode() { return mode; } };
+  return { files, mount, prepare, quality, warm, ambient, perfect, up, down, clear, get count() { return parts.length; }, get mode() { return mode; } };
 })();

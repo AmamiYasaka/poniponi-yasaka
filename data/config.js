@@ -12,7 +12,11 @@ window.CONFIG = {
   },
 
   /* ---- 初期設定（オプションで変更すると保存されます） ---- */
-  defaults: { bgm: 40, se: 55, textSpeed: 6, mute: false },
+  defaults: { bgm: 40, se: 55, textSpeed: 6, mute: false, quality: 'auto' },
+
+  /* ---- タイトルの素材 ---- */
+  santa: 'assets/title/santa_yasaka.webp',
+  logo: 'assets/title/logo.webp',
 
   /* ---- 背景 ---- */
   backgrounds: {
@@ -26,8 +30,12 @@ window.CONFIG = {
     bar: 'assets/backgrounds/bar.webp',
     hotelFront: 'assets/backgrounds/hotel_front.webp',
     hotelRoom: 'assets/backgrounds/hotel_room.webp',
-    home: 'assets/backgrounds/home.webp'
+    home: 'assets/backgrounds/home.webp',
+    stationNight: 'assets/backgrounds/station_night.webp',
+    homeDark: 'assets/backgrounds/home_dark.webp'
   },
+  /* 夜・暗がりのときに使う描き込み済みの背景 */
+  toned: { night: { station: 'stationNight' }, dark: { home: 'homeDark' } },
   /* シナリオの場所名 → 背景と空気感（snow / dust / none） */
   places: {
     '駅前': { bg: 'station', air: 'snow' },

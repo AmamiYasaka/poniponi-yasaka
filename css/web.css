@@ -7,8 +7,7 @@ body { font-family: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, 'N
 [data-kind=BAD] #endLabel, [data-kind=BAD] #endTitle { font-family: SoukouMincho, 'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif JP', serif; }
 [data-kind=TRUE] #endTitle { font-family: 'UD Digi Kyokasho NP', 'Hiragino Maru Gothic ProN', 'BIZ UDPGothic', sans-serif; }
 
-/* 立ち絵は透明な余白を切り詰めた軽量版（表示位置は配信版と同じ） */
-#breath img { left: 648px; right: auto; width: 936px; }
+
 #air, #fx { width: 1920px; height: 1080px; }
 
 /* 開始画面 */
@@ -37,9 +36,43 @@ body { font-family: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, 'N
 .touch #choices.single { top: 578px; }
 .touch #text { left: 104px; right: 92px; font-size: 41px; }
 .touch input[type=range]::-webkit-slider-thumb { width: 84px; height: 84px; }
-.touch .opts label { height: 104px; }
+.touch .opts label, .touch .opts .qual { height: 104px; }
 .touch .log { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .touch .log div { font-size: 34px; } .touch .log b { flex-basis: 200px; }
+.opts .qual { display: flex; align-items: center; height: 86px; font-weight: 700; font-size: 33px; border-bottom: 3px dotted #ffb2d6; }
+.opts .qual > b { width: 320px; } .opts .qual .jewel { margin-right: 22px; } .opts .qual .jewel > span { font-size: 27px; letter-spacing: .06em; }
+/* エンディングの攻略記録（静止した飾り枠） */
+#endRecord { --line: #ff9fcd; --name: #b8487f; --value: #d6358a; --paper: linear-gradient(#fffffff2, #ffeaf4f2);
+  display: flex; margin-top: 44px; padding: 8px; border-radius: 26px; opacity: 0; background: var(--paper); border: 4px solid #fff; box-shadow: 0 0 0 3px var(--line), inset 0 0 0 5px #ffffff00, inset 0 0 0 7px var(--line), 0 6px 14px #1d2b5a33; }
+#endRecord div { min-width: 270px; padding: 14px 34px 12px; } #endRecord div + div { border-left: 3px dotted var(--line); }
+#endRecord dt { font-weight: 700; font-size: 31px; line-height: 1.3; color: var(--name); white-space: nowrap; }
+#endRecord dd { font: 700 54px/1.2 Georgia, 'BIZ UDPGothic', 'Hiragino Sans', sans-serif; font-variant-numeric: lining-nums; color: var(--value); white-space: nowrap; }
+#endRecord dd small { font: 700 34px 'BIZ UDPGothic', 'Hiragino Sans', sans-serif; margin-left: 4px; }
+#endRecord .now { background: #ffffff8c; } #endRecord .now dd { font-size: 62px; line-height: 65px; }
+[data-kind=GOOD] #endRecord { --line: #7cc3e6; --name: #2f7fae; --value: #1f77ad; --paper: linear-gradient(#fffffff2, #e2f5fff2); }
+[data-kind=NORMAL] #endRecord { --line: #9aa1a9; --name: #535a63; --value: #23272e; --paper: linear-gradient(#f3f5f7f2, #d9dde2f2); }
+[data-kind=NORMAL] #endRecord dt, [data-kind=NORMAL] #endRecord dd, [data-kind=NORMAL] #endRecord small { font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'BIZ UDPMincho', 'Noto Serif JP', serif; }
+[data-kind=BAD] #endRecord { --line: #8d2338; --name: #c9c9d0; --value: #fff; --paper: #0b0b0ef2; border-color: #2a2a30; box-shadow: 0 0 0 3px var(--line), inset 0 0 0 7px var(--line), inset 0 0 0 5px #0b0b0e; }
+[data-kind=BAD] #endRecord dt, [data-kind=BAD] #endRecord dd, [data-kind=BAD] #endRecord small { font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif JP', serif; }
+[data-kind=BAD] #endRecord .now { background: #26161cb0; }
+#end.text #endRecord { opacity: 1; animation: fadeUp .9s ease-out .95s both; }
+#end[data-kind=BAD].text #endRecord { animation-name: fadeIn; animation-duration: .5s; }
+#end #endMenu { margin-top: 48px; }
+.touch #endRecord dt { font-size: 35px; } .touch #endRecord dd { font-size: 58px; } .touch #endRecord .now dd { font-size: 66px; line-height: 70px; }
+
+/* ギャラリーの攻略実績 */
+.gal { display: grid; grid-template-columns: 730px 1fr; gap: 0 50px; align-items: start; } .gal .row { grid-column: 1 / -1; margin-top: 26px; }
+.gal .cell { width: 730px; } .gal .cell img, .gal .cell i { width: 730px; height: 411px; }
+.gal .cell span { font-size: 29px; }
+.records { padding: 16px 28px 18px; background: #ffffffa8; border: 3px solid #fff; border-radius: 20px; box-shadow: 0 0 0 2px #ff9fcd; font-weight: 700; }
+.records h3 { text-align: center; font-size: 33px; letter-spacing: .16em; color: #d6428c; margin-bottom: 4px; }
+.records p { display: flex; justify-content: space-between; align-items: baseline; font-size: 29px; line-height: 50px; border-bottom: 2px dotted #bcdcf0; }
+.records p b { font: 700 35px/50px Georgia, 'BIZ UDPGothic', 'Hiragino Sans', sans-serif; font-variant-numeric: lining-nums; color: #d6428c; } .records p b small { font: 700 25px 'BIZ UDPGothic', 'Hiragino Sans', sans-serif; margin-left: 3px; }
+.records table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 28px; line-height: 48px; }
+.records th { text-align: left; font: italic 700 29px/48px Georgia, serif; } .records td { text-align: right; white-space: nowrap; }
+.records .TRUE { color: #e0579b; } .records .GOOD { color: #2b82b8; } .records .NORMAL { color: #636b75; } .records .BAD { color: #7a2438; }
+.records .none { opacity: .55; }
+.records em { display: block; margin-top: 6px; font-size: 24px; font-style: normal; text-align: center; color: #b8326f; }
 .no-full .needs-full, .no-full .tool[data-act=full] { display: none; }
 @media (hover: none) {
   .tool:hover { background: linear-gradient(#ffffffd9, #bfe6fbd9 52%, #a5daf7d9); color: #2d6c9e; }

@@ -1,13 +1,14 @@
 /* 進行と判定。判定は Ver.0.8 と同一（data/config.js の rules）。 */
 window.GAME = (() => {
   const C = window.CONFIG, S = window.SCENARIO, R = C.rules, HER = C.heroine, ME = C.player;
-  const KEY_SET = 'poniponi_settings_v1', KEY_CG = 'poniponi_cg_v1';
+  // 同じサイトに置いた既存版の保存データは読むだけにし、書き込みは専用のキーで行う
+  const KEY_SET = 'poniponi_opt_settings_v1' + RECORD.suffix, KEY_CG = 'poniponi_opt_cg_v1' + RECORD.suffix, OLD_SET = 'poniponi_settings_v1', OLD_CG = 'poniponi_cg_v1';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できなくても続行 */ } };
 
-  const settings = { ...C.defaults, ...load(KEY_SET, {}) };
-  let unlocked = load(KEY_CG, false) === true;
-  const fresh = () => ({ scene: -1, love: R.startLove, fun: 0, last: -1, picks: [], ending: null, step: 0, jumped: false });
+  const settings = { ...C.defaults, ...load(KEY_SET, load(OLD_SET, {})) };
+  let unlocked = load(KEY_CG, load(OLD_CG, false)) === true;
+  const fresh = () => ({ scene: -1, love: R.startLove, fun: 0, last: -1, picks: [], ending: null, step: 0, jumped: false, run: 0, perfects: 0 });
   let st = fresh(), log = [], phase = 'loading';
 
   /* ---------- 判定 ---------- */
@@ -31,7 +32,7 @@ window.GAME = (() => {
       phase = 'wait'; readyAt = performance.now() + 200; onAdvance = done;
     })));
   }
-  const click = () => guard(new Promise(done => { phase = 'wait'; readyAt = performance.now() + 200; UI.$('nextMark').classList.add('on'); onAdvance = done; }));
+  const click = () => guard(new Promise(done => { phase = 'wait'; readyAt = performance.now() + 200; UI.mark(true); onAdvance = done; }));
   function advance() {
     const now = performance.now();
     if (UI.$('stage').classList.contains('ui-hidden')) { hideUI(false); return; }
@@ -43,7 +44,7 @@ window.GAME = (() => {
 
   let onPick = null, pickAt = 0;
   function choose(list, single = false) {
-    phase = 'choice'; UI.$('nextMark').classList.remove('on'); UI.aside(!single);
+    phase = 'choice'; UI.mark(false); UI.aside(!single); FX.prepare();
     pickAt = performance.now() + 450;
     return guard(new Promise(done => { onPick = done; UI.choices(list, single, pick); })).then(async j => {
       log.push({ choice: true, text: list[j] });
@@ -62,7 +63,9 @@ window.GAME = (() => {
   }
 
   /* ---------- 共通デート（全12シーン） ---------- */
+  const ALL = C.faces.map((f, n) => n);
   async function playDate(from = 0) {
+    await guard(UI.cast('', ALL));
     for (let i = from; i < S.scenes.length; i++) await playScene(i);
     st.ending = judge(st);
     await playRoute(st.ending);
@@ -72,7 +75,9 @@ window.GAME = (() => {
     st.scene = i; phase = 'busy';
     Sound.bgm(i + 1 >= C.nightFromScene ? 'night' : 'day', 2200);
     UI.dialog(false); Sound.whoosh();
-    UI.background(p.bg); FX.ambient(p.air); UI.face(0); UI.chara(true, 700);
+    const ahead = S.scenes[i + 1];
+    await guard(UI.background(p.bg, 900, ahead && C.places[ahead.place].bg));
+    FX.ambient(p.air); UI.face(0); UI.chara(true, 700);
     UI.hud({ time: s.time, place: s.place, scene: `${i + 1} / ${S.scenes.length}`, love: st.love });
     UI.banner(`SCENE ${String(i + 1).padStart(2, '0')}`, s.place, s.time);
     dev(); await wait(1450);
@@ -83,6 +88,7 @@ window.GAME = (() => {
     st.fun += c.fun; st.last = j; st.picks.push(j);
     UI.face(c.face); UI.setLove(st.love);
     const kind = isPerfect(s, j) ? 'perfect' : c.love > 0 ? 'up' : c.love < 0 ? 'down' : null;
+    if (kind === 'perfect') st.perfects++;
     if (kind) react(kind);
     dev();
     await say(HER, c.reply);
@@ -99,10 +105,11 @@ window.GAME = (() => {
     for (let n = 0; n < list.length; n++) {
       const r = list[n], home = r.place === '自宅', arrive = !!r.reveal, prev = list[n - 1];
       st.step = n;
-      const setup = () => {
-        const p = C.places[r.place];
-        UI.dialog(false); UI.background(p.bg, 0); FX.ambient(p.air);
-        UI.room({ night: r.place === '駅前', dark: home && (arrive || kind === 'BAD') });
+      const setup = async () => {
+        const p = C.places[r.place], night = r.place === '駅前', dark = home && (arrive || kind === 'BAD'), tone = night ? 'night' : dark && kind === 'BAD' ? 'dark' : '';
+        UI.dialog(false); UI.room({ night, dark });
+        await guard(Promise.all([UI.background(p.bg, 0), UI.cast(tone, tone ? list.map(x => x.face) : ALL)]));
+        FX.ambient(p.air);
         UI.face(bright ? 4 : 0); UI.chara(!arrive, 0);
         UI.hud({ time: r.time, place: r.place, special: bright });
       };
@@ -111,10 +118,10 @@ window.GAME = (() => {
         await fade(async () => {
           UI.dialog(false);
           if (bright) Sound.bgm('true', 2200);
-          if (arrive) { Sound.stopBgm(700); await wait(600); setup(); Sound.se('door'); await wait(1000); }
-          else { setup(); if (n === 0 || prev.place !== r.place) Sound.whoosh(); await wait(200); }
+          if (arrive) { Sound.stopBgm(700); await wait(600); await setup(); Sound.se('door'); await wait(1000); }
+          else { await setup(); if (n === 0 || prev.place !== r.place) Sound.whoosh(); await wait(200); }
         });
-      } else setup();
+      } else await setup();
 
       await say(ME, r.intro);
       if (arrive) await reveal(kind, r);
@@ -133,13 +140,13 @@ window.GAME = (() => {
     if (kind === 'BAD') {                       // 照明はつかない。声が先、姿はあとから
       UI.dialog(false); await wait(700);
       await say('？？？', r.whisper, { click: false });
-      UI.$('nextMark').classList.remove('on');
+      UI.mark(false);
       await wait(700); UI.face(r.face); UI.chara(true, 2800);
       await wait(2000); await click();
       return;
     }
     UI.dialog(false); Sound.se('lightSwitch'); await wait(90);
-    UI.room({ dark: false }); await wait(900);  // 部屋が明るくなってから姿を見せる
+    UI.room({ dark: false }, 700); await wait(900);  // 部屋が明るくなってから姿を見せる
     UI.face(0); UI.chara(true, 900);
     if (kind === 'GOOD') Sound.bgm('day', 900);
     await wait(1000);
@@ -147,16 +154,19 @@ window.GAME = (() => {
 
   async function finale(kind) {
     const d = S.endings[kind], bright = kind === 'TRUE';
+    let res = null;
     await fade(async () => {
+      const rec = RECORD.finish(st.run, kind, st.love, st.perfects);   // 到達した時点で一度だけ記録する
+      res = { love: st.love, perfect: st.perfects, run: st.run, first: rec.ends[kind].first };
       UI.dialog(false); UI.show('hud', false); UI.chara(false, 0); FX.clear(); FX.ambient('none');
       if (bright && !st.jumped && !unlocked) { unlocked = true; save(KEY_CG, true); }
-      UI.still(true, { badge: bright, dim: kind === 'BAD' }); await wait(250); Sound.se('still');
+      await guard(UI.still(true, { badge: bright, dim: kind === 'BAD' })); await wait(250); Sound.se('still');
     });
     await wait(1500);
     for (const c of d.captions) await say(HER, c);
     await fade(async () => {
       UI.dialog(false); UI.still(false); UI.room(); phase = 'busy';
-      UI.ending(kind, d, () => { if (phase === 'end') toTitle(); });
+      await guard(UI.ending(kind, d, res, () => { if (phase === 'end') toTitle(); }));
       FX.ambient(bright ? 'love' : kind === 'GOOD' ? 'calm' : 'none');
       await wait(150);
     });
@@ -168,9 +178,10 @@ window.GAME = (() => {
 
   /* ---------- タイトル ---------- */
   function abort() { epoch++; onAdvance = onPick = null; FX.clear(); Sound.stopSe(); st = fresh(); log = []; UI.reset(); }
-  function title() {
-    abort(); phase = 'title';
-    UI.background('title', 0); FX.ambient('title'); UI.show('title'); Sound.bgm('title', 1800);
+  async function title() {
+    abort(); phase = 'busy';
+    await guard(Promise.all([UI.background('title', 0), UI.titleArt(true)]));
+    UI.uncast(); phase = 'title'; FX.ambient('title'); UI.show('title'); Sound.bgm('title', 1800);
     UI.curtain(false, 900); dev();
   }
   async function toTitle() {
@@ -179,8 +190,11 @@ window.GAME = (() => {
   }
   async function begin(fn) {
     if (phase !== 'title') return;
-    phase = 'busy'; Sound.stopBgm(900); UI.curtain(true, 800); await wait(1000);
-    abort(); phase = 'busy'; UI.background('station', 0); UI.curtain(false, 800); fn();
+    phase = 'busy'; const run = RECORD.begin();       // 押した瞬間に加算・保存し、このプレイの番号を決める
+    Sound.stopBgm(900); UI.curtain(true, 800); await wait(1000);
+    abort(); st.run = run; phase = 'busy'; FX.ambient('none');
+    await guard(Promise.all([UI.background('station', 0), UI.cast('', ALL)]));
+    UI.curtain(false, 800); fn();
   }
   const start = () => begin(() => playDate(0));
 
@@ -188,7 +202,7 @@ window.GAME = (() => {
   function hideUI(on) { UI.$('stage').classList.toggle('ui-hidden', on); }
   const inPlay = () => !['title', 'loading', 'ready', 'end'].includes(phase);
   function setOption(k, v) {
-    settings[k] = v; save(KEY_SET, settings);
+    settings[k] = v; save(KEY_SET, settings); if (settings.quality !== QUALITY.mode || !LOOP.ready) { LOOP.ready = true; QUALITY.set(settings.quality); }
     Sound.setVolume({ bgm: settings.bgm / 100, se: settings.se / 100, mute: settings.mute }); UI.setSpeed(settings.textSpeed);
   }
   function tool(act) {
@@ -234,9 +248,13 @@ window.GAME = (() => {
   const dev = () => window.DEV?.update();
   async function boot() {
     UI.build(); setOption('bgm', settings.bgm);
-    [['はじめから', () => start(), 'start'], ['オプション', () => UI.options(settings, setOption), 'decide'], ['ギャラリー', () => UI.gallery(unlocked), 'decide']].forEach(([t, f, s]) =>
+    [['はじめから', () => start(), 'start'], ['オプション', () => UI.options(settings, setOption), 'decide'], ['ギャラリー', () => UI.gallery(unlocked, RECORD.view(), RECORD.saved), 'decide']].forEach(([t, f, s]) =>
       UI.$('menu').append(UI.button(t, 470, 98, 'gPink', () => { if (phase === 'title' && !UI.modalOpen) f(); }, { sound: s })));
-    FX.warm(); UI.verdict('perfect');
+    if (location.protocol === 'file:') {   // ダブルクリックで直接開いた場合は、ブラウザの制限で素材と音を読み込めない
+      UI.$('loading').querySelector('.bar').style.display = 'none';
+      UI.$('loading').querySelector('.state').textContent = '1つ上のフォルダにある start.bat から起動してください'; return;
+    }
+    FX.warm();
     const failed = await UI.preload(); await new Promise(r => setTimeout(r, 450));
     if (failed.length) {
       console.error('読み込めない画像:', failed);
@@ -247,7 +265,9 @@ window.GAME = (() => {
     phase = 'ready'; UI.$('loading').classList.add('ready');
     const go = e => {
       if (phase !== 'ready') return; e?.stopPropagation?.();
-      Sound.unlock(); UI.curtain(true, 0); UI.show('loading', false); title(); Sound.se('decide');
+      Sound.unlock(); UI.curtain(true, 0); UI.show('loading', false); UI.$('loading').replaceChildren();
+      title(); Sound.se('decide'); UI.preloadRest();
+      if (!RECORD.saved) UI.notice('この環境では攻略記録を保存できません。\nこのまま遊べますが、閉じると記録は消えます。\n（プライベートブラウズや、サイトデータの保存を\nオフにしている場合は、解除すると保存されます）');
     };
     UI.$('loading').addEventListener('click', go);
     addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); });
