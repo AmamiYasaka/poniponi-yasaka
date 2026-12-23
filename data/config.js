@@ -92,5 +92,20 @@ window.CONFIG = {
 
   /* ---- インク飛沫 ---- */
   ink: 'assets/effects/ink_splatter.webp',
-  inkMs: { GOOD: 800, NORMAL: 460, BAD: 240 }
+  inkMs: { GOOD: 800, NORMAL: 460, BAD: 240 },
+
+  /* ---- タイトルコール。音量は「SE音量」に連動 ----
+     length=声の長さ、delay=タイトルが見えてから始まるまで(ms)、duck=再生中のBGMの割合、
+     sweepAt/sweepTime=光の帯が走り始める秒数（「メモリアル♡」の位置）と走る秒数 */
+  titleCall: { src: 'assets/voice/title_call.mp3', gain: 1.0, length: 2.7, delay: 1500, duck: 0.4, sweepAt: 1.83, sweepTime: 0.55, glow: 'assets/effects/logo_glow.webp' },
+
+  /* ---- エンディング直前の「白地＋黒インク」 ----
+     white=白くなるまで、hold=白のまま、ink=黒インクを見せる時間、fade=エンディング画面へ溶ける時間（ms）
+     dark=その前に画面を暗くする時間、se/rate=インク音の大きさと高さ */
+  cutImg: 'assets/effects/ink_black.webp',
+  cut: {
+    GOOD: { dark: 0, white: 260, hold: 60, ink: 280, fade: 950, se: 0.5, rate: 1.15 },
+    NORMAL: { dark: 0, white: 90, hold: 70, ink: 260, fade: 560, se: 0.85, rate: 0.92 },
+    BAD: { dark: 500, white: 0, hold: 60, ink: 340, fade: 300, se: 1, rate: 0.72 }
+  }
 };

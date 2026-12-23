@@ -69,7 +69,7 @@ window.FX = (() => {
   const mote = s => ({ s, x: rnd(0, 1920), y: rnd(0, 1080), r: rnd(6, 16), vy: rnd(-16, -6), sw: rnd(8, 26), ph: rnd(0, TAU), w: rnd(.4, 1.1), a: rnd(.25, .6), tw: 1 });
   const make = (n, f) => Array.from({ length: Math.ceil(n * density) }, f);
   function ambient(m) {
-    if (m === mode) return; mode = m; back = []; front = [];
+    if (m === mode) return; mode = m; back = []; front = []; festive(0);
     if (m === 'title') { back = [...make(90, () => flake(true)), ...make(16, () => mote(pick([SP.warm, SP.pinkDot])))]; front = [...make(14, () => flake(false)), ...make(9, () => ({ ...mote(pick([SP.gold, SP.rose])), r: rnd(14, 30), a: rnd(.4, .8) }))]; }
     else if (m === 'snow') back = make(60, () => flake(true));
     else if (m === 'dust') back = make(20, () => mote(SP.warm));
@@ -77,11 +77,19 @@ window.FX = (() => {
     else if (m === 'calm') front = make(16, () => ({ ...mote(SP.ice), r: rnd(10, 24) }));
     wake();
   }
-  function drawAir(g, list, t, dt) {
+  /* タイトルコール中だけ粒子を足して明るくする（b=0〜1）。0に戻ると足した分を手放す */
+  let extra = null, glow = 0;
+  function festive(b) {
+    glow = mode === 'title' ? b : 0;
+    if (!glow) { extra = null; return; }
+    const n = QUALITY.touch ? .32 : .45;
+    extra ??= { back: make(106 * n, () => flake(true)), front: [...make(14 * n, () => flake(false)), ...make(9 * n, () => ({ ...mote(pick([SP.gold, SP.rose, SP.ice])), r: rnd(16, 34), a: rnd(.6, .9), w: rnd(1.2, 2.2) }))] };
+  }
+  function drawAir(g, list, t, dt, k = 1) {
     for (const p of list) {
       p.y += p.vy * dt;
       if (p.y > 1120) { p.y = -40; p.x = rnd(0, 1920); } else if (p.y < -90) { p.y = 1150; p.x = rnd(0, 1920); }
-      g.globalAlpha = p.tw ? p.a * (.55 + .45 * Math.sin(t * p.w * 2 + p.ph)) : p.a;
+      g.globalAlpha = Math.min(1, k * (p.tw ? p.a * (.55 + .45 * Math.sin(t * p.w * 2 + p.ph)) : p.a));
       g.drawImage(p.s, p.x + Math.sin(t * p.w + p.ph) * p.sw - p.r, p.y - p.r, p.r * 2, p.r * 2);
     }
   }
@@ -117,8 +125,9 @@ window.FX = (() => {
     for (const p of parts) if (p.back) b = true; else f = true;
     begin(air, b); begin(top, f);
     if (!b && !f) return false;                     // 描くものがなければループから外れる
-    if (back.length) { drawAir(air, back, t, dt); air.globalAlpha = 1; }
-    if (front.length) { drawAir(top, front, t, dt); top.globalAlpha = 1; }
+    const lit = 1 + .4 * glow;
+    if (back.length) { drawAir(air, back, t, dt, lit); if (extra) drawAir(air, extra.back, t, dt, lit * glow); air.globalAlpha = 1; }
+    if (front.length) { drawAir(top, front, t, dt, lit); if (extra) drawAir(top, extra.front, t, dt, lit * glow); top.globalAlpha = 1; }
     if (parts.length) drawParts(dt);
   }
   const wake = () => LOOP.add('fx', frame);
@@ -163,5 +172,5 @@ window.FX = (() => {
   function clear() { pool.push(...parts); parts.length = 0; clearTimeout(flash.t); burst.className = ''; }
   quality();
 
-  return { files, mount, prepare, quality, warm, ambient, perfect, up, down, clear, get count() { return parts.length; }, get mode() { return mode; } };
+  return { files, mount, prepare, quality, warm, ambient, festive, get air() { return { base: back.length + front.length, extra: extra ? extra.back.length + extra.front.length : 0 }; }, perfect, up, down, clear, get count() { return parts.length; }, get mode() { return mode; } };
 })();

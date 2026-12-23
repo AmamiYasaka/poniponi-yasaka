@@ -9,7 +9,7 @@ window.Sound = (() => {
 
   /* ---------- 効果音データの先読み ---------- */
   const raw = {}, buffers = {}, live = {}, last = {};
-  for (const src of new Set(Object.values(C.se).map(s => s.src))) {
+  for (const src of new Set([...Object.values(C.se).map(s => s.src), C.titleCall.src])) {
     raw[src] = fetch(src).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => null);
   }
 
@@ -52,12 +52,14 @@ window.Sound = (() => {
     return { key, slot, level: 0, from: 0, to: 0, t0: 0, ms: 1 };
   }
   function fadeVoice(v, to, ms) { v.from = v.level; v.to = to; v.t0 = performance.now(); v.ms = Math.max(1, ms); }
-  const loud = v => vol.mute ? 0 : v.level * C.bgm[v.key].gain * vol.bgm;
+  const dip = { level: 1, from: 1, to: 1, t0: 0, ms: 1 };          // 声のあいだBGMを下げる割合
+  const loud = v => vol.mute ? 0 : v.level * dip.level * C.bgm[v.key].gain * vol.bgm;
   const apply = v => { v.slot.gain.gain.value = loud(v); };
   const start = v => { v.slot.el.play()?.catch(() => { /* 次の操作で再開 */ }); };
   function release(v) { v.slot.el.pause(); v.slot.gain.gain.value = 0; v.slot.busy = false; leaving.delete(v); }
   function tick() {
     const now = performance.now();
+    dip.level = dip.from + (dip.to - dip.from) * Math.min(1, (now - dip.t0) / dip.ms);
     for (const v of [current, ...leaving]) {
       if (!v) continue;
       const k = Math.min(1, (now - v.t0) / v.ms);
@@ -71,7 +73,7 @@ window.Sound = (() => {
     clearTimeout(ticker); ticker = null;
     if (!current && !leaving.size) return;
     // フェード中だけ細かく、鳴らしているだけの間はループ位置の確認のみ
-    const fading = leaving.size || now - current.t0 < current.ms;
+    const fading = leaving.size || now - current.t0 < current.ms || now - dip.t0 < dip.ms;
     ticker = setTimeout(tick, fading ? 40 : 250);
   }
   const run = () => { clearTimeout(ticker); ticker = setTimeout(tick, 0); };
@@ -86,8 +88,28 @@ window.Sound = (() => {
     leaving.add(current); fadeVoice(current, 0, ms); current = null; run(); note('bgm', null);
   }
 
+  function duck(to, ms) { Object.assign(dip, { from: dip.level, to, t0: performance.now(), ms: Math.max(1, ms) }); run(); }
+
+  /* ---------- 声（タイトルコール）。同時に鳴るのは1つだけ ---------- */
+  let said = null;
+  const voiceReady = src => !ctx || (ctx.state === 'running' && !!buffers[src]);
+  const voiceGain = k => vol.mute ? 0 : Math.min(1, k * vol.se);
+  function voice(src, gain, lead = 0) {
+    stopVoice();
+    if (!ctx || ctx.state !== 'running' || !buffers[src] || !voiceGain(gain)) return false;
+    const n = ctx.createBufferSource(), g = ctx.createGain(), v = { n, g, gain, at: ctx.currentTime + lead };
+    n.buffer = buffers[src]; g.gain.value = voiceGain(gain); n.connect(g).connect(ctx.destination); n.start(v.at);
+    n.onended = () => { g.disconnect(); if (said === v) said = null; };
+    said = v; note('voice', src); return true;
+  }
+  const voiceTime = () => said ? ctx.currentTime - said.at : null;
+  function stopVoice() {
+    if (!said) return; const { n, g } = said, t = ctx.currentTime; said = null;
+    g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .2); try { n.stop(t + .22); } catch (e) { /* 終了済み */ }
+  }
+
   /* ---------- 効果音 ---------- */
-  function se(key) {
+  function se(key, { gain = 1, rate = 1 } = {}) {
     const s = C.se[key], now = performance.now();
     if (!s || now - (last[key] ?? -1e9) < s.gap) return;
     last[key] = now; note('se', key);
@@ -96,7 +118,7 @@ window.Sound = (() => {
     const list = live[key] ??= [];
     if (list.length >= 3) { try { list.shift().stop(); } catch (e) { /* 終了済み */ } }
     const n = ctx.createBufferSource(), g = ctx.createGain();
-    n.buffer = buf; g.gain.value = Math.min(1, s.gain * vol.se);
+    n.buffer = buf; n.playbackRate.value = rate; g.gain.value = Math.min(1, s.gain * gain * vol.se);
     n.connect(g).connect(ctx.destination); n.start(); list.push(n);
     n.onended = () => { const i = list.indexOf(n); if (i >= 0) list.splice(i, 1); };
   }
@@ -124,11 +146,11 @@ window.Sound = (() => {
     setTimeout(() => out.disconnect(), 1600);
   }
 
-  function setVolume(v) { Object.assign(vol, v); if (current) apply(current); leaving.forEach(apply); if (vol.mute) stopSe(); }
+  function setVolume(v) { Object.assign(vol, v); if (current) apply(current); leaving.forEach(apply); if (said) said.g.gain.value = voiceGain(said.gain); if (vol.mute) stopSe(); }
 
   return {
-    unlock, bgm, stopBgm, se, stopSe, whoosh, setVolume, log,
+    unlock, bgm, stopBgm, duck, voice, voiceTime, voiceReady, stopVoice, se, stopSe, whoosh, setVolume, log,
     seek(t) { if (current) current.slot.el.currentTime = t; },
-    get status() { return { key: current?.key ?? null, time: current?.slot.el.currentTime ?? 0, playing: !!current && !current.slot.el.paused, volume: current ? loud(current) : 0, leaving: leaving.size, ctx: ctx?.state, se: Object.keys(buffers).length }; }
+    get status() { return { key: current?.key ?? null, time: current?.slot.el.currentTime ?? 0, playing: !!current && !current.slot.el.paused, volume: current ? loud(current) : 0, leaving: leaving.size, ctx: ctx?.state, voice: !!said, duck: dip.level, se: Object.keys(buffers).length }; }
   };
 })();

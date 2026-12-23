@@ -133,7 +133,7 @@ window.UI = (() => {
   /* 圧縮データをまとめて読み込む。展開するのはタイトルの分だけ */
   const tonedFace = (t, n) => t ? C.faces[n].src.replace('.webp', `_${t}.webp`) : C.faces[n].src;
   async function preload() {
-    const list = [C.logo, C.santa, ...Object.values(C.backgrounds), ...C.faces.map(f => f.src), C.still, C.ink, ...FX.files];
+    const list = [C.logo, C.santa, ...Object.values(C.backgrounds), ...C.faces.map(f => f.src), C.still, C.ink, C.cutImg, C.titleCall.glow, ...FX.files];
     const failed = await ASSETS.fetchAll([...new Set(list)], v => { const p = Math.round(v * 100) + '%'; $('loading').querySelector('.bar i').style.width = p; $('loading').querySelector('.state').textContent = 'Now Loading… ' + p; });
     if (failed.length) return failed;
     FX.mount(); await Promise.all([titleArt(true), background('title', 0)]);
@@ -346,12 +346,20 @@ window.UI = (() => {
     show('end');
   }
   const endGo = cls => $('end').classList.add(cls);
+  /* 白地＋黒インクのカット。1つの部品を使い回し、終わったら画面から外して画像も手放す */
+  const cut = {
+    ready: () => Promise.all([ASSETS.fill($('cutImg'), C.cutImg), ASSETS.fill($('inkImg'), C.ink)]),
+    white(kind, ms) { const c = $('cut'); c.dataset.kind = kind; c.className = ''; show('cut'); c.style.transitionDuration = ms + 'ms'; void c.offsetWidth; c.className = 'on'; },
+    ink() { $('cut').classList.add('ink'); },
+    fade(ms) { const c = $('cut'); c.style.transitionDuration = ms + 'ms'; c.classList.remove('on'); },
+    clear() { $('cut').className = ''; show('cut', false); ASSETS.empty($('cutImg')); }
+  };
   const curtain = (on, ms = 600) => { $('curtain').style.transitionDuration = ms + 'ms'; $('curtain').classList.toggle('on', on); };
 
   /* すべてを初期状態へ */
   function reset() {
     stopType(); hideChoices(); closeModal(); dialog(false); still(false); room(); chara(false, 0); aside(false); face(0);
-    ASSETS.empty($('inkImg')); titleArt(false);
+    ASSETS.empty($('inkImg')); cut.clear(); titleArt(false);
     ['hud', 'end', 'title'].forEach(i => show(i, false));
     $('banner').className = ''; $('verdict').className = ''; $('banner').innerHTML = '';
     $('stage').classList.remove('ui-hidden');
@@ -360,7 +368,7 @@ window.UI = (() => {
   return {
     $, show, el, button, build, preload, preloadRest, titleArt, cast, uncast, mark, background, face,
     quality() { put($('breath'), 'none'); put($('santaFloat'), 'none'); stir(); }, chara, aside, room, hud, setLove, pulseLove, banner, verdict, name, type, finishType, dialog,
-    choices, select, decide, hideChoices, notice, modal, closeModal, ask, backlog, options, gallery, fullscreen, still, ending, endGo, curtain, reset, row,
+    choices, select, decide, hideChoices, notice, modal, closeModal, ask, backlog, options, gallery, fullscreen, still, ending, endGo, cut, curtain, reset, row,
     setSpeed(v) { speed = v; }, get cursor() { return cursor; }, get modalOpen() { return !$('modal').hidden; }, get faceNo() { return faceNo; }, get bgKey() { return bgKey; }
   };
 })();

@@ -41,6 +41,21 @@ body { font-family: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, 'N
 .touch .log div { font-size: 34px; } .touch .log b { flex-basis: 200px; }
 .opts .qual { display: flex; align-items: center; height: 86px; font-weight: 700; font-size: 33px; border-bottom: 3px dotted #ffb2d6; }
 .opts .qual > b { width: 320px; } .opts .qual .jewel { margin-right: 22px; } .opts .qual .jewel > span { font-size: 27px; letter-spacing: .06em; }
+/* タイトルコール中だけ表示するロゴの発光と光の帯（動きは js/opening.js） */
+#logo #logoCall { display: none; left: -90px; top: -90px; width: 1190px; height: 748px; opacity: 0; will-change: opacity; }
+#logoSheen { display: none; position: absolute; inset: 0; width: 1010px; height: 568px; }
+
+/* エンディング直前の、白地に黒いインクのカット。インクの位置は続くエンディング画面の白い飛沫と同じ */
+#cut { inset: 0; z-index: 17; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0ms ease-out; }
+#cut.on { opacity: 1; }
+#cutImg { width: 1920px; height: 1080px; opacity: 0; }
+#cut.ink #cutImg { opacity: 1; }
+#cut[data-kind=GOOD].ink #cutImg { transition: opacity 90ms ease-out; }
+#cut[data-kind=NORMAL].ink #cutImg { animation: cutIn .16s cubic-bezier(.1, .9, .3, 1) both; }
+#cut[data-kind=BAD].ink #cutImg { animation: cutHit .3s linear both; }
+@keyframes cutIn { from { transform: scale(1.06); } }
+@keyframes cutHit { 0% { transform: scale(1.3); } 25% { transform: scale(1.06) translate(-14px, 8px); } 50% { transform: scale(1.08) translate(12px, -9px); } 75% { transform: scale(1.04) translate(-6px, -4px); } 100% { transform: none; } }
+
 /* エンディングの攻略記録（静止した飾り枠） */
 #endRecord { --line: #ff9fcd; --name: #b8487f; --value: #d6358a; --paper: linear-gradient(#fffffff2, #ffeaf4f2);
   display: flex; margin-top: 44px; padding: 8px; border-radius: 26px; opacity: 0; background: var(--paper); border: 4px solid #fff; box-shadow: 0 0 0 3px var(--line), inset 0 0 0 5px #ffffff00, inset 0 0 0 7px var(--line), 0 6px 14px #1d2b5a33; }

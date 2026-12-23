@@ -163,34 +163,53 @@ window.GAME = (() => {
       await guard(UI.still(true, { badge: bright, dim: kind === 'BAD' })); await wait(250); Sound.se('still');
     });
     await wait(1500);
+    if (!bright) UI.cut.ready();                        // 会話のあいだに画像を用意しておく
     for (const c of d.captions) await say(HER, c);
-    await fade(async () => {
+    const land = async () => {
       UI.dialog(false); UI.still(false); UI.room(); phase = 'busy';
-      await guard(UI.ending(kind, d, res, () => { if (phase === 'end') toTitle(); }));
+      await guard(UI.ending(kind, d, res, () => { if (phase === 'end') toTitle(true); }));
       FX.ambient(bright ? 'love' : kind === 'GOOD' ? 'calm' : 'none');
-      await wait(150);
-    });
-    if (!bright) { Sound.se('ink'); UI.endGo('ink'); await wait(C.inkMs[kind] + 120); }
+    };
+    if (bright) await fade(async () => { await land(); await wait(150); });
+    else await inkCut(kind, land);
     Sound.se(bright || kind === 'GOOD' ? 'endingBright' : 'endingDark');
     UI.endGo('text'); await wait(1700);
     UI.endGo('menu'); await wait(400); phase = 'end'; dev();
   }
 
+  /* 白 → 黒インク → 溶けながら白い飛沫が広がり、エンディング画面に着地する */
+  async function inkCut(kind, land) {
+    const c = C.cut[kind], ink = { gain: c.se, rate: c.rate };
+    phase = 'busy'; await guard(UI.cut.ready());
+    if (c.dark) { UI.curtain(true, c.dark); await wait(c.dark + 380); }   // BADは暗転の静けさから急に切り込む
+    UI.cut.white(kind, c.white); await wait(c.white + 20);
+    UI.curtain(false, 0); await land(); await wait(c.hold);
+    UI.cut.ink(); Sound.se('ink', ink); await wait(c.ink);
+    UI.cut.fade(c.fade); UI.endGo('ink'); if (kind === 'BAD') Sound.se('ink');
+    await wait(Math.max(c.fade, C.inkMs[kind]) + 80); UI.cut.clear(); await wait(60);
+  }
+
   /* ---------- タイトル ---------- */
-  function abort() { epoch++; onAdvance = onPick = null; FX.clear(); Sound.stopSe(); st = fresh(); log = []; UI.reset(); }
-  async function title() {
+  function abort() { OPENING.stop(); epoch++; onAdvance = onPick = null; FX.clear(); Sound.stopSe(); st = fresh(); log = []; UI.reset(); }
+  /* call：タイトルコールを流すか。最初に開いたときと、エンディングから戻ったときだけ流す */
+  async function title(call = false) {
     abort(); phase = 'busy';
-    await guard(Promise.all([UI.background('title', 0), UI.titleArt(true)]));
+    await guard(Promise.all([UI.background('title', 0), UI.titleArt(true), call && OPENING.prepare()]));
     UI.uncast(); phase = 'title'; FX.ambient('title'); UI.show('title'); Sound.bgm('title', 1800);
     UI.curtain(false, 900); dev();
+    if (!call) return;
+    await wait(C.titleCall.delay);
+    for (let i = 0; i < 15 && !Sound.voiceReady(C.titleCall.src); i++) await wait(200);   // 音の準備が遅れたときは少し待つ
+    if (phase === 'title') OPENING.play();
   }
-  async function toTitle() {
+  async function toTitle(call = false) {
     epoch++; onAdvance = onPick = null; phase = 'busy'; Sound.stopBgm(700); UI.curtain(true, 600);
-    await wait(680); title();
+    await wait(680); title(call);
   }
   async function begin(fn) {
     if (phase !== 'title') return;
     phase = 'busy'; const run = RECORD.begin();       // 押した瞬間に加算・保存し、このプレイの番号を決める
+    OPENING.stop();
     Sound.stopBgm(900); UI.curtain(true, 800); await wait(1000);
     abort(); st.run = run; phase = 'busy'; FX.ambient('none');
     await guard(Promise.all([UI.background('station', 0), UI.cast('', ALL)]));
@@ -212,7 +231,7 @@ window.GAME = (() => {
     else if (act === 'hide') hideUI(!UI.$('stage').classList.contains('ui-hidden'));
     else if (act === 'full') UI.fullscreen();
     else if (act === 'option') UI.options(settings, setOption);
-    else if (act === 'title') UI.ask('タイトルに戻りますか？', toTitle);
+    else if (act === 'title') UI.ask('タイトルに戻りますか？', () => toTitle());
   }
   let menuAt = -1;
   function menuSelect(i) { const b = [...UI.$('menu').children]; menuAt = (i + b.length) % b.length; b.forEach((x, n) => x.classList.toggle('sel', n === menuAt)); Sound.se('cursor'); }
@@ -266,7 +285,7 @@ window.GAME = (() => {
     const go = e => {
       if (phase !== 'ready') return; e?.stopPropagation?.();
       Sound.unlock(); UI.curtain(true, 0); UI.show('loading', false); UI.$('loading').replaceChildren();
-      title(); Sound.se('decide'); UI.preloadRest();
+      title(true); Sound.se('decide'); UI.preloadRest();
       if (!RECORD.saved) UI.notice('この環境では攻略記録を保存できません。\nこのまま遊べますが、閉じると記録は消えます。\n（プライベートブラウズや、サイトデータの保存を\nオフにしている場合は、解除すると保存されます）');
     };
     UI.$('loading').addEventListener('click', go);
